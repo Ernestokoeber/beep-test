@@ -238,6 +238,12 @@ assert(!window.document.querySelector('[data-action="export-pdf"]'), 'Einzelner 
 route('#/training/' + training.id);
 assert(window.document.querySelector('a[href$="/live"]')?.textContent.includes('Training durchführen'), 'Sichtbarer Einstieg in Training Live fehlt');
 route('#/training/' + training.id + '/live');
+assert(!window.document.querySelector('.training-live'), 'Training Live darf ohne Anwesenheit nicht starten');
+assert(!window.BT.storage.getTraining(training.id).liveSession, 'Gesperrter Start darf keine Durchführung speichern');
+const readyTraining = window.BT.storage.getTraining(training.id);
+readyTraining.attendance[0].status = 'present';
+window.BT.storage.upsertTraining(readyTraining);
+route('#/training/' + training.id + '/live');
 assert(window.document.querySelector('.training-live'), 'Training Live wird nicht geöffnet');
 assert(window.document.querySelector('[data-live="block-name"]')?.textContent === 'Defense', 'Training Live übernimmt den geplanten Drill nicht');
 route('#/training/' + training.id + '/event');
