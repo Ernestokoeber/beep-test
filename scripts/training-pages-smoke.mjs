@@ -88,5 +88,13 @@ const v2=copy(prepared);v2.coachPreparedPlan='tsv-2026-11-24-zusammenspiel-v2';v
 const freshCopy=copy(prepared);B.util.todayISO=()=> '2026-11-25';assert.equal(C.apply(freshCopy).coachPreparedPlan,undefined);
 for(const file of ['index.html','sw.js'])assert(readFileSync(new URL('../'+file,import.meta.url),'utf8').includes('js/coach-prepared-training.js'));
 console.log('Deployed Tuesday plan: exact date/team, 105 minutes/75 minutes 5v5, full-court warmup, normal foul free throws, no isolated free throw blocks, retained records/time, one-time adoption and later edits protected.');
+w.eval(readFileSync(new URL('../js/training-live.js',import.meta.url),'utf8'));
+const noAttendance=B.storage.upsertTraining({date:'2030-01-08',attendance:[],plan:{drills:[{name:'Defense',minutes:10}]}});
+w.location.hash='#/training/'+noAttendance.id+'/live';
+host.replaceChildren();B.trainingPages.render(host,noAttendance.id,'live');
+assert.equal(w.location.hash,'#/training/'+noAttendance.id+'/attendance');
+assert.equal(B.storage.getTraining(noAttendance.id).liveSession,undefined);
+assert(host.textContent.includes('Zuerst Anwesenheit erfassen'));
+assert(!host.textContent.includes('Zuerst einen Trainingsplan erstellen'));
 dom.window.close();
 console.log('Trainingsseiten: Auswahl, sichere Übersicht, stabile Übungen, Entwürfe und Datenerhalt geprüft.');

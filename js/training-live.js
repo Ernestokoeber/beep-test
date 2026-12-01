@@ -14,6 +14,15 @@ BT.trainingLive = (() => {
   const copy = value => JSON.parse(JSON.stringify(value));
   const text = value => String(value == null ? '' : value);
   const clean = value => text(value).trim();
+  const hasAttendance = training => (BT.staff?.playerAttendance(training) || training?.attendance || [])
+    .some(item => item.status === 'present');
+
+  function requireAttendance(training) {
+    if (hasAttendance(training)) return true;
+    BT.util?.toast?.('Bitte zuerst mindestens einen Spieler als anwesend eintragen.');
+    location.hash = '#/training/' + encodeURIComponent(training.id) + '/attendance';
+    return false;
+  }
   const slug = value => clean(value).toLocaleLowerCase('de-DE')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -443,6 +452,7 @@ BT.trainingLive = (() => {
       return;
     }
     if (action === 'toggle') {
+      if (current?.runningSince == null && !requireAttendance(BT.storage.getTraining(active.training.id) || active.training)) return;
       toggle(session);
       save(); renderStatic(); return;
     }
@@ -492,6 +502,7 @@ BT.trainingLive = (() => {
       return;
     }
     if (action === 'reset') {
+      if (!requireAttendance(BT.storage.getTraining(active.training.id) || active.training)) return;
       if (!window.confirm('Die gespeicherte Live-Durchführung zurücksetzen und neu beginnen?')) return;
       delete active.training.liveSession;
       delete active.training.endedAt;
@@ -717,6 +728,7 @@ BT.trainingLive = (() => {
     if (!training) { BT.util?.toast?.('Training wurde nicht gefunden.'); return false; }
     const existing = training.liveSession;
     const session = normalizeSession(training, existing);
+    if (session.status !== 'completed' && !requireAttendance(training)) return false;
     if (!session.blocks.length) {
       BT.util?.toast?.('Füge zuerst mindestens einen Drill zum Trainingsplan hinzu.');
       return false;
@@ -767,6 +779,7 @@ BT.trainingLive = (() => {
 
   return {
     open,
+    hasAttendance,
     close,
     syncLauncher,
     __test: {
