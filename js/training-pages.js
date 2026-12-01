@@ -246,7 +246,7 @@ BT.trainingPages = (() => {
     }
     if(page==='live'){
       const root=shell(target,'live','Durchführung',BT.util.formatDate(t.date));
-      if(!BT.trainingLive.open(t.id,{target:root,onBack:()=>goBack(url(id))}))root.insertAdjacentHTML('beforeend',link(url(id,'plan'),'Zuerst einen Trainingsplan erstellen','Füge mindestens eine Übung hinzu.'));
+      if(!BT.trainingLive.open(t.id,{target:root,onBack:()=>goBack(url(id))}))root.insertAdjacentHTML('beforeend',BT.trainingLive.hasAttendance(t) ? link(url(id,'plan'),'Zuerst einen Trainingsplan erstellen','Füge mindestens eine Übung hinzu.') : link(url(id,'attendance'),'Zuerst Anwesenheit erfassen','Trage mindestens einen Spieler als anwesend ein.'));
       return;
     }
     if(page==='clock'){const root=shell(target,'clock','Timer & Punkte',BT.util.formatDate(t.date));BT.trainingTimer.open(t.id,{target:root,onBack:()=>goBack(url(id))});return;}

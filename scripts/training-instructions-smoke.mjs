@@ -18,7 +18,7 @@ const drills = [
   ...names.map((name, index) => ({ name: `Station ${index + 1}: ${name}`, minutes: 15, description: 'Bestehende Trainerhinweise', shotTargets: index === 2 ? [{ kind: 'field', category: 'Floater', attempted: 18 }] : index === 4 ? [{ kind: 'freethrow', category: 'Freiwürfe', attempted: 12 }] : [] })),
   { name: 'Cooldown & Session-RPE', minutes: 10 }
 ];
-const training = BT.storage.upsertTraining({ date: '2026-10-09', attendance: [], shots: [], freethrows: [], plan: { drills }, stationTraining: { stations: names.map((title, index) => ({ title, label: `Station ${index + 1}`, minutes: 15, description: drills[index + 2].description, shotTargets: drills[index + 2].shotTargets })), players: {} } });
+const training = BT.storage.upsertTraining({ date: '2026-10-09', attendance: [{ playerId: 'test-player', status: 'present' }], shots: [], freethrows: [], plan: { drills }, stationTraining: { stations: names.map((title, index) => ({ title, label: `Station ${index + 1}`, minutes: 15, description: drills[index + 2].description, shotTargets: drills[index + 2].shotTargets })), players: {} } });
 const before = JSON.stringify(training);
 for (const drill of training.plan.drills) assert.match(helper.descriptionFor(training, drill), /Anpassung:/);
 assert.equal(JSON.stringify(training), before, 'Today’s displayed supplement must preserve all existing training data');
@@ -47,7 +47,7 @@ assert.equal(window.document.querySelector('[data-live="station-instructions"]')
 window.document.querySelector('[data-live-action="finish"]').click();
 assert.match(window.document.querySelector('[data-live="report"]').textContent, /Stationsrunde 1/);
 BT.trainingLive.close();
-const future = BT.storage.upsertTraining({ date: '2026-10-13', attendance: [], plan: { drills: [{ name: 'Ausführliche Übung', minutes: 15, description: long }] } });
+const future = BT.storage.upsertTraining({ date: '2026-10-13', attendance: [{ playerId: 'test-player', status: 'present' }], plan: { drills: [{ name: 'Ausführliche Übung', minutes: 15, description: long }] } });
 container.replaceChildren(); BT.training.cleanup(); BT.training.renderDetail(container, future.id);
 assert.match(container.querySelector('[data-role="training-plan-preview"]').textContent, /ENDE DER ANLEITUNG/);
 BT.trainingLive.open(future.id);

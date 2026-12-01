@@ -117,6 +117,51 @@ window.BT.trainingLive.close();
 assert.equal(window.document.querySelector('.training-live'), null);
 assert.equal(window.document.documentElement.classList.contains('training-live-open'), false);
 
+// Every entry point must reject a start before a player is marked present.
+const {liveSession: _live, endedAt: _end, status: _status, ...plannedTraining} = training;
+for (const attendance of [undefined, [], [{playerId:'p1',status:null}], [{playerId:'p1',status:'absent'}]]) {
+  const blocked = {...plannedTraining, id:'no-attendance', attendance};
+  saved.set(blocked.id, structuredClone(blocked));
+  const before = JSON.stringify(saved.get(blocked.id));
+  window.location.hash = '#/training/no-attendance/live';
+  assert.equal(window.BT.trainingLive.open(blocked.id), false);
+  assert.equal(window.location.hash, '#/training/no-attendance/attendance');
+  assert.equal(JSON.stringify(saved.get(blocked.id)), before, 'Blocked start must not save a session or timer');
+  assert.equal(window.document.querySelector('.training-live'), null);
+}
+// A coach-only attendance entry cannot satisfy the player requirement.
+window.BT.staff = {playerAttendance:t=>(t.attendance || []).filter(a=>a.playerId!=='coach')};
+saved.set('coach-only',{...plannedTraining,id:'coach-only',attendance:[{playerId:'coach',status:'present'}]});
+assert.equal(window.BT.trainingLive.open('coach-only'),false);
+delete window.BT.staff;
+
+const legacy = {...training,id:'legacy-zero',attendance:[],liveSession:core.createSession({...training,attendance:[]},currentTime)};
+saved.set(legacy.id,structuredClone(legacy));
+assert.equal(window.BT.trainingLive.open(legacy.id),false,'Old zero-player sessions must not bypass the guard');
+assert.equal(JSON.stringify(saved.get(legacy.id)),JSON.stringify(legacy));
+
+const allowed = {...plannedTraining,id:'one-present',attendance:[{playerId:'p1',status:'present'}]};
+saved.set(allowed.id,structuredClone(allowed));
+assert.equal(window.BT.trainingLive.open(allowed.id),true);
+assert.equal(saved.get(allowed.id).liveSession.presentCount,1);
+// Attendance removed while the live screen is open: do not start a block.
+saved.get(allowed.id).attendance=[];
+window.document.querySelector('[data-live-action="toggle"]').click();
+assert.equal(saved.get(allowed.id).liveSession.blocks[0].runningSince,null);
+assert.equal(window.location.hash,'#/training/one-present/attendance');
+window.BT.trainingLive.close();
+
+// Existing reports stay readable; restarting them still requires attendance.
+const completed = structuredClone(saved.get(training.id));
+completed.id='completed-zero';completed.attendance=[];
+saved.set(completed.id,completed);
+assert.equal(window.BT.trainingLive.open(completed.id),true);
+const reportBefore=JSON.stringify(saved.get(completed.id));
+window.document.querySelector('[data-live-action="reset"]').click();
+assert.equal(JSON.stringify(saved.get(completed.id)),reportBefore,'Blocked reset must preserve the completed report');
+assert.equal(window.location.hash,'#/training/completed-zero/attendance');
+window.BT.trainingLive.close();
+
 const serviceWorker = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 assert(serviceWorker.includes("'./js/training-live.js'"), 'Training Live fehlt im Offline-Cache');
 assert(serviceWorker.includes("'./training-live.css'"), 'Training-Live-CSS fehlt im Offline-Cache');
