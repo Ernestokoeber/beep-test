@@ -13,8 +13,8 @@ try {
     const ids = await page.evaluate(long => {
       const titles = ['PnR Ballhandling & Reject-Fußarbeit', 'Closeout-Balance & Defensiv-Slides', 'Paint-Finishing & Floater-Touch', 'Spacing Catch-and-Shoot', 'Freiwurf-Präzision & Fokusroutine'];
       const drills = [{ name: 'Readiness-Check & Belastungsampel', minutes: 10 }, { name: 'Individuelle Aktivierung', minutes: 10 }, ...titles.map((title, index) => ({ name: `Station ${index + 1}: ${title}`, minutes: 15, description: 'Vorhandene Trainerhinweise', shotTargets: index === 2 ? [{ kind: 'field', category: 'Floater', attempted: 18 }] : index === 4 ? [{ kind: 'freethrow', category: 'Freiwürfe', attempted: 12 }] : [] })), { name: 'Cooldown & Session-RPE', minutes: 10 }];
-      const today = BT.storage.upsertTraining({ date: '2026-10-09', attendance: [], shots: [], freethrows: [], plan: { drills }, stationTraining: { stations: titles.map((title, index) => ({ title, description: drills[index + 2].description, minutes: 15, shotTargets: drills[index + 2].shotTargets })), players: {} } });
-      const future = BT.storage.upsertTraining({ date: '2026-10-13', attendance: [], plan: { drills: [{ name: 'Ausführliche Übung', minutes: 15, description: long }] } });
+      const today = BT.storage.upsertTraining({ date: '2026-10-09', attendance: [{ playerId: 'test-player', status: 'present' }], shots: [], freethrows: [], plan: { drills }, stationTraining: { stations: titles.map((title, index) => ({ title, description: drills[index + 2].description, minutes: 15, shotTargets: drills[index + 2].shotTargets })), players: {} } });
+      const future = BT.storage.upsertTraining({ date: '2026-10-13', attendance: [{ playerId: 'test-player', status: 'present' }], plan: { drills: [{ name: 'Ausführliche Übung', minutes: 15, description: long }] } });
       return { today: today.id, future: future.id };
     }, detailedDescription('Technik prüfen. '.repeat(130)));
     await page.evaluate(id => { location.hash = '#/training/' + id + '/plan-options'; }, ids.today);

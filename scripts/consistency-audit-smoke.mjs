@@ -43,7 +43,7 @@ const cases={
  },
  async live(w,B,host){
   let user={id:'coach-a',role:'coach',organization:{id:'org-a'}};B.sync={getState:()=>({user})};w.confirm=()=>true;
-  const t=B.storage.upsertTraining({date:'2099-10-20',plan:{drills:[{name:'Closeouts',minutes:10}]}});
+  const t=B.storage.upsertTraining({date:'2099-10-20',attendance:[{playerId:'test-player',status:'present'}],plan:{drills:[{name:'Closeouts',minutes:10}]}});
   B.trainingPages.render(host,t.id,'live');const before=JSON.stringify(B.storage.getTraining(t.id));
   user={...user,role:'viewer'};host.querySelector('[data-live-action="finish"]').click();
   w.dispatchEvent(new w.Event('pagehide'));B.trainingLive.close();
