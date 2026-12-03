@@ -40,9 +40,11 @@ try {
   await control.query(`SET search_path TO ${schema}`);
   await control.query(await readFile(resolve(root,'schema.sql'),'utf8'));
   await control.query(await readFile(resolve(root,'migrations/20261015_0001_individual_training.sql'),'utf8'));
+  await control.query(await readFile(resolve(root,'migrations/20261203_0001_auth_rate_limit.sql'),'utf8'));
   pool = new pg.Pool({connectionString:connectionUrl.href, options:`-c search_path=${schema},public`, max:3, connectionTimeoutMillis:10000});
   globalThis.__beepTestPool = pool;
   process.env.JWT_SECRET = randomBytes(48).toString('base64url');
+  process.env.BOOTSTRAP_ADMIN_SECRET = randomBytes(48).toString('base64url');
   process.env.BOOTSTRAP_ADMIN_EMAIL = `coach-${suffix}@example.invalid`;
   process.env.TEAM_SLUG = `validation-${suffix}`;
   process.env.TEAM_NAME = 'CourtHub – ausdrücklich isoliertes Testteam';
@@ -59,7 +61,7 @@ try {
     return res.body;
   }
   const password=randomBytes(24).toString('base64url');
-  const coach=await call('register',{body:{email:process.env.BOOTSTRAP_ADMIN_EMAIL,displayName:'Isolierter Testcoach',password},status:201});
+  const coach=await call('register',{body:{email:process.env.BOOTSTRAP_ADMIN_EMAIL,displayName:'Isolierter Testcoach',password,inviteCode:process.env.BOOTSTRAP_ADMIN_SECRET},status:201});
   const token=coach.token;
   assert.equal(coach.user.role,'admin');
   const login=await call('login',{body:{email:coach.user.email,password}});

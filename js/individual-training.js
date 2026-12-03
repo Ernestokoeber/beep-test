@@ -392,6 +392,7 @@ BT.individualTraining = (function() {
   }
 
   async function enablePush(root) {
+    const owner = contextKey(), token = BT.api.getToken();
     try {
       if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error('Benachrichtigungen sind auf diesem Gerät nicht verfügbar.');
       const permission = await Notification.requestPermission();
@@ -403,7 +404,15 @@ BT.individualTraining = (function() {
       const subscription = existing || await registration.pushManager.subscribe({
         userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey)
       });
-      await BT.api.saveIndividualPush(subscription.toJSON());
+      if (owner !== contextKey() || token !== BT.api.getToken()) {
+        await subscription.unsubscribe();
+        throw new Error('Das Konto wurde gewechselt. Bitte erneut anmelden.');
+      }
+      await BT.api.saveIndividualPush(subscription.toJSON(), token);
+      if (owner !== contextKey() || token !== BT.api.getToken()) {
+        await Promise.allSettled([subscription.unsubscribe(), BT.api.removeIndividualPush(subscription.endpoint, token)]);
+        return;
+      }
       notice(root, 'Benachrichtigungen sind aktiviert. Erinnerungen bleiben zusätzlich unter „Mein Training“ sichtbar.');
     } catch (error) { notice(root, error.message, true); }
   }

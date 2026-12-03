@@ -1,6 +1,6 @@
 // Bump this whenever any app file or the offline asset manifest changes.
 // Cached files stay fixed for a release; the new worker installs the next release.
-const CACHE = 'courthub-v295';
+const CACHE = 'courthub-v296';
 const ASSETS = [
   './js/friday-personal-sets.js',
   './js/friday-session-plan.js',
@@ -252,12 +252,12 @@ self.addEventListener('fetch', (event) => {
 });
 
 self.addEventListener('push', (event) => {
-  let payload = {};
-  try { payload = event.data?.json() || {}; } catch { payload = {}; }
-  event.waitUntil(self.registration.showNotification(payload.title || 'CourtHub', {
-    body: payload.body || 'Neue Erinnerung im Individual Training.',
-    tag: payload.tag || 'courthub-individual',
-    data: { url: payload.url || '/#/individual' },
+  // Queued messages may predate logout or this release. Never display their
+  // private content on a shared device; details require an authenticated view.
+  event.waitUntil(self.registration.showNotification('CourtHub', {
+    body: 'Neue Erinnerung. Öffne dein angemeldetes Spielerkonto.',
+    tag: 'courthub-individual',
+    data: { url: '/#/individual' },
     icon: './icons/logo-192.png',
     badge: './icons/logo-192.png'
   }));

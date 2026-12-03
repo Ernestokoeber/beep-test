@@ -24,10 +24,12 @@ Für Production, Preview und Development setzen:
 
 | Variable | Bedeutung |
 |---|---|
-| `DATABASE_URL` | gepoolte PostgreSQL-Verbindung mit TLS |
+| `DATABASE_URL` | gepoolte PostgreSQL-Verbindung mit geprüfter TLS-Serveridentität; für Migrationen direkte Verbindung verwenden |
+| `DATABASE_CA_CERT` | optionales PEM-Zertifikat einer eigenen vertrauenswürdigen CA |
 | `JWT_SECRET` | mindestens 48 zufällige Bytes, z. B. `openssl rand -base64 48` |
 | `GEMINI_API_KEY` | serverseitiger Google-Gemini-Schlüssel |
 | `BOOTSTRAP_ADMIN_EMAIL` | E-Mail des reservierten ersten TSV-Administrators |
+| `BOOTSTRAP_ADMIN_SECRET` | mindestens 32 zufällige Zeichen, getrennt vom Trainer-Einladungscode; nur zum Anlegen des ersten Admins |
 | `REGISTRATION_INVITE_CODE` | privater Einladungscode für weitere Trainer |
 | `TEAM_NAME` | `TSV Lindau Basketball` |
 | `TEAM_SLUG` | `tsv-lindau-basketball` |
@@ -50,7 +52,7 @@ VAPID-Schlüssel einmalig lokal mit `npx web-push generate-vapid-keys` erzeugen.
 
 ## 4. Erstes Konto und Rollen
 
-Nach dem ersten Produktions-Deployment sofort mit der in `BOOTSTRAP_ADMIN_EMAIL` hinterlegten Adresse das erste Konto erstellen. Nur dieses Konto kann den ersten Administrator anlegen. Weitere Trainer registrieren sich mit dem Einladungscode; Rollen werden danach unter „Konto & Sync“ verwaltet.
+Für eine neue, leere Datenbank `BOOTSTRAP_ADMIN_SECRET` mit mindestens 32 zufälligen Zeichen setzen. Das erste Konto benötigt die in `BOOTSTRAP_ADMIN_EMAIL` hinterlegte Adresse und dieses Geheimnis im Feld „Einladungscode“. Anschließend `BOOTSTRAP_ADMIN_SECRET` entfernen. Bei bestehenden Konten wird kein neues Bootstrap-Geheimnis benötigt. Weitere Trainer registrieren sich mit dem Einladungscode; Rollen werden danach unter „Konto & Sync“ verwaltet.
 
 ## 5. Eigene Adresse
 
@@ -127,3 +129,41 @@ Für die Spielerzuordnung wird im Spielerprofil entweder die exakte `entity_id` 
 Bei einer bestehenden Datenbank `schema.sql` erneut ausführen. Alle Befehle sind idempotent; dadurch werden die neuen Tabellen `checkin_links` und `checkin_submissions` ergänzt, ohne Workspace-Daten zu löschen.
 
 Atlas kann alternativ zum Abruf ein freigegebenes Paket an `POST /api/games/atlas-webhook` senden. Das Geheimnis kommt als `X-Atlas-Webhook-Secret` oder Bearer-Token. Die Antwort ist ein Import-Receipt mit Checksumme und neuer Workspace-Version; wiederholte Pakete werden idempotent als `already-imported` bestätigt. Dafür wird zusätzlich `atlas_import_receipts` angelegt.
+
+## Sicherheitsänderung vom 3. Dezember 2026
+
+Vor Übernahme des Security-PRs die additive Migration
+`migrations/20261203_0001_auth_rate_limit.sql` auf einer Datenbankkopie prüfen, eine
+Sicherung verifizieren und anschließend auf der direkten Produktionsverbindung
+ausführen. Erst danach den neuen Code deployen. Die Migration ergänzt die
+Anmeldeversuchsbegrenzung und `checkin_submissions.submitted_by`; bestehende
+Spieler-, Trainings- und Workspace-Daten werden nicht gelöscht oder überschrieben.
+
+- Login: zehn Versuche pro normalisierter E-Mail-Adresse in 15 Minuten, gemeinsam
+  über alle Serverinstanzen. Auch unbekannte Adressen erhalten identische Limits.
+- QR-Check-in: Anmeldung über das persönliche, eingeladene Spielerkonto nötig;
+  nur das zugeordnete aktive Kaderprofil kann gemeldet werden. Alte Meldungen ohne
+  Kontozuordnung werden nicht mehr angeboten. Trainer können Anwesenheit weiterhin
+  manuell erfassen. Der QR-Code bleibt mit bestehender Spieleranmeldung nutzbar.
+- Push: nur Browserdienste von Google, Mozilla, Apple und Microsoft; alte fremde
+  Ziele werden vor Versand deaktiviert. Logout meldet das Gerät lokal ab und
+  versucht die serverseitige Deaktivierung mit der bisherigen Sitzung. Meldungen
+  enthalten keine persönlichen Fokus-Titel oder Coaching-Hinweise. Details bleiben
+  im angemeldeten Konto. Auch zwischengespeicherte alte Push-Nachrichten werden vom
+  neuen Service Worker ausschließlich als allgemeine Erinnerung angezeigt.
+- Atlas-Importe: auch bei neuen IDs/Prüfsummen gilt das gemeinsame 4-MiB-Limit des
+  gesamten Workspaces. Eine Überschreitung führt zu HTTP 413 und Transaktionsrollback;
+  vorhandene Daten bleiben erhalten. Bereits größere Bestände benötigen vor neuen
+  Imports einen geprüften Export und bewusste Bereinigung durch den Betreiber.
+- Individual-KI: maximal 30 Entwurfsaufträge je Nutzer und Stunde, sowohl manuell
+  als auch im Scheduler. Ein Auftrag erzeugt höchstens zwei Gemini-Anfragen.
+- Rollenänderungen sperren die Organisation innerhalb einer Transaktion und prüfen
+  die aktuelle Adminberechtigung nochmals. Ein Administrator bleibt erhalten.
+- `frame-ancestors` wird zusätzlich als HTTP-Antwortheader ausgeliefert; der
+  Service-Worker-Cache erhält eine neue Version.
+
+Abnahme: `npm test`. Die zusätzlichen Tests prüfen echte Handler/SQL in einer
+wegwerfbaren PostgreSQL-Engine, DOM-Abläufe, den Service Worker und reale pg/TLS-
+Handshakes. Produktionsabnahme zusätzlich: Migration, TLS-Verbindung zur echten
+Datenbank, Antwortheader auf der eigenen Domain, QR-Check-in mit Spielerkonto und
+Rollenänderungen über unabhängige PostgreSQL-Verbindungen testen.

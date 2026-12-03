@@ -1,6 +1,7 @@
 import { query } from '../../_lib/db.js';
 import { getMembership, signToken, validEmail, verifyPassword } from '../../_lib/auth.js';
 import { method, noStore, safeError } from '../../_lib/http.js';
+import { consumeLoginAttempt } from '../../_lib/login-limit.js';
 
 export default async function handler(req, res) {
   noStore(res);
@@ -8,11 +9,15 @@ export default async function handler(req, res) {
 
   const { email, password } = req.body || {};
   const normalizedEmail = String(email || '').trim().toLowerCase();
-  if (!validEmail(normalizedEmail) || !password) {
+  if (!validEmail(normalizedEmail) || normalizedEmail.length > 254 || typeof password !== 'string' || password.length < 1 || password.length > 128) {
     return res.status(400).json({ error: 'E-Mail und Passwort erforderlich.' });
   }
 
   try {
+    if (!(await consumeLoginAttempt(query, normalizedEmail))) {
+      res.setHeader('Retry-After', '900');
+      return res.status(429).json({ error: 'Zu viele Anmeldeversuche. Bitte in 15 Minuten erneut versuchen.' });
+    }
     const { rows } = await query(
       'SELECT id, email, display_name, password_hash FROM users WHERE email = $1',
       [normalizedEmail]

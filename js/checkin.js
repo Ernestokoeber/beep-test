@@ -24,6 +24,7 @@ BT.checkin = (function() {
       select.innerHTML = '<option value="">Bitte auswählen …</option>' + data.players
         .map(player => '<option value="' + escapeHTML(player.id) + '">' + escapeHTML(player.name) + '</option>')
         .join('');
+      if (data.players.length === 1) { select.value = data.players[0].id; select.disabled = true; }
 
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
@@ -47,6 +48,14 @@ BT.checkin = (function() {
       loading.classList.add('hidden');
       error.classList.remove('hidden');
       error.querySelector('p').textContent = loadError.message || 'Der Code ist abgelaufen oder wurde gesperrt.';
+      if (loadError.status === 401) {
+        const login = document.createElement('a');
+        login.href = '#/account'; login.className = 'btn primary'; login.textContent = 'Mit Spielerkonto anmelden';
+        login.addEventListener('click', () => {
+          try { sessionStorage.setItem('courthub_checkin_return', '#/checkin/' + encodeURIComponent(token)); } catch {}
+        });
+        error.appendChild(login);
+      }
     }
   }
 

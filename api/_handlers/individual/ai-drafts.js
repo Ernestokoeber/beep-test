@@ -1,4 +1,5 @@
 import { saveWeeklyFocus } from '../../_lib/individual-weekly-focus.js';
+import { consumeRateLimit } from '../../_lib/ai-handler.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { transaction } from '../../_lib/db.js';
 import { isIndividualCoach, requireMembership } from '../../_lib/auth.js';
@@ -200,6 +201,8 @@ export function createIndividualAIDraftHandler(deps = {}) {
       if (action !== 'generate' && action !== 'regenerate') throw new DraftRequestError(400, 'Unbekannte KI-Entwurfsaktion.');
       const prepared = await runTransaction(async client => {
         const data = await sourceData(client, auth, req.body.profileId, req.body.sessionId);
+        const used = await consumeRateLimit(client.query.bind(client), auth.sub, 'individualTrainingDraft', 30);
+        if (used > 30) throw new DraftRequestError(429, 'Das KI-Limit von 30 Entwürfen pro Stunde ist erreicht.');
         const sourceRevision = revisionOf(data);
         let draft = null;
         if (action === 'generate') {

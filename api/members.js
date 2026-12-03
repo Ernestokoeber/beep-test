@@ -1,4 +1,4 @@
-import { query } from './_lib/db.js';
+import { query, transaction } from './_lib/db.js';
 import { requireMembership } from './_lib/auth.js';
 import { method, noStore, safeError } from './_lib/http.js';
 
@@ -39,23 +39,32 @@ export default async function handler(req, res) {
     const role = String(req.body?.role || '');
     if (!userId || !ROLES.has(role)) return res.status(400).json({ error: 'Ungültige Rollenänderung.' });
 
-    const target = await query(
-      'SELECT role FROM memberships WHERE organization_id = $1 AND user_id = $2',
-      [auth.organization_id, userId]
-    );
-    if (!target.rows[0]) return res.status(404).json({ error: 'Teammitglied nicht gefunden.' });
-    if (target.rows[0].role === 'admin' && role !== 'admin') {
-      const admins = await query(
-        "SELECT count(*)::int AS count FROM memberships WHERE organization_id = $1 AND role = 'admin'",
-        [auth.organization_id]
+    const result = await transaction(async client => {
+      // Serialize all role changes for this organization, including authority
+      // checks: a waiting caller may itself have been demoted in the meantime.
+      await client.query('SELECT id FROM organizations WHERE id = $1 FOR UPDATE', [auth.organization_id]);
+      const actor = await client.query('SELECT role FROM memberships WHERE organization_id = $1 AND user_id = $2', [auth.organization_id, auth.sub]);
+      if (actor.rows[0]?.role !== 'admin') return { status: 403, error: 'Nur Administratoren dürfen Rollen ändern.' };
+      const target = await client.query(
+        'SELECT role FROM memberships WHERE organization_id = $1 AND user_id = $2',
+        [auth.organization_id, userId]
       );
-      if (admins.rows[0].count <= 1) return res.status(409).json({ error: 'Mindestens ein Administrator muss erhalten bleiben.' });
-    }
+      if (!target.rows[0]) return { status: 404, error: 'Teammitglied nicht gefunden.' };
+      if (target.rows[0].role === 'admin' && role !== 'admin') {
+        const admins = await client.query(
+          "SELECT count(*)::int AS count FROM memberships WHERE organization_id = $1 AND role = 'admin'",
+          [auth.organization_id]
+        );
+        if (admins.rows[0].count <= 1) return { status: 409, error: 'Mindestens ein Administrator muss erhalten bleiben.' };
+      }
 
-    await query(
-      'UPDATE memberships SET role = $1 WHERE organization_id = $2 AND user_id = $3',
-      [role, auth.organization_id, userId]
-    );
+      await client.query(
+        'UPDATE memberships SET role = $1 WHERE organization_id = $2 AND user_id = $3',
+        [role, auth.organization_id, userId]
+      );
+      return { status: 200 };
+    });
+    if (result.error) return res.status(result.status).json({ error: result.error });
     return res.status(200).json({ ok: true, userId, role });
   } catch (error) {
     return safeError('members', error, res, 'Trainerteam konnte nicht geladen werden.');

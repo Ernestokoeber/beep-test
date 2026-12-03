@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { transaction } from '../_lib/db.js';
 import { safeEqual } from '../_lib/auth.js';
 import { method, noStore, safeError } from '../_lib/http.js';
+import { serializeWorkspace } from '../_lib/workspace-data.js';
 
 const MAX_PACKAGE_BYTES = 2 * 1024 * 1024;
 
@@ -66,7 +67,8 @@ export default async function handler(req, res) {
       workspace.meta = workspace.meta || {};
       workspace.meta.updatedAt = new Date().toISOString();
       const nextVersion = Number(workspaceResult.rows[0].version) + 1;
-      await client.query('UPDATE workspaces SET data = $1::jsonb, version = $2, updated_at = now() WHERE organization_id = $3', [JSON.stringify(workspace), nextVersion, org.rows[0].id]);
+      const workspaceJSON = serializeWorkspace(workspace);
+      await client.query('UPDATE workspaces SET data = $1::jsonb, version = $2, updated_at = now() WHERE organization_id = $3', [workspaceJSON, nextVersion, org.rows[0].id]);
       const saved = await client.query(
         `INSERT INTO atlas_import_receipts (organization_id, atlas_game_id, checksum, schema_version, workspace_version)
          VALUES ($1, $2, $3, $4, $5)
@@ -81,6 +83,7 @@ export default async function handler(req, res) {
       packageChecksum: checksum, workspaceVersion: Number(receipt.workspace_version), importedAt: receipt.imported_at
     });
   } catch (error) {
+    if (error.publicStatus) return res.status(error.publicStatus).json({ error: error.message });
     return safeError('atlas-webhook', error, res, 'Atlas-Paket konnte nicht importiert werden.');
   }
 }

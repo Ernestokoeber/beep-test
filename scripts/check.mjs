@@ -63,7 +63,7 @@ const scripts = [
   'api/_handlers/individual/ai-drafts.js', 'api/_handlers/individual/push.js', 'api/_handlers/individual/reminders.js'
 ];
 
-scripts.push('scripts/migrate.mjs');
+scripts.push('scripts/migrate.mjs', 'api/_lib/database-config.js', 'api/_lib/login-limit.js', 'api/_lib/push-endpoint.js');
 
 for (const file of scripts) execFileSync(process.execPath, ['--check', resolve(root, file)], { stdio: 'inherit' });
 for (const file of ['package.json', 'manifest.webmanifest', 'vercel.json']) JSON.parse(readFileSync(resolve(root, file), 'utf8'));

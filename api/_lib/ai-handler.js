@@ -6,7 +6,7 @@ export function limitForAction(action) {
   return action === 'planSeason' ? 60 : 30;
 }
 
-async function consumeRateLimit(query, userId, action, limit) {
+export async function consumeRateLimit(query, userId, action, limit) {
   const { rows } = await query(
     `INSERT INTO ai_rate_limit (user_id, action, window_start, count)
      VALUES ($1, $2, now(), 1)
@@ -23,7 +23,8 @@ async function consumeRateLimit(query, userId, action, limit) {
      RETURNING count, $3::integer AS limit`,
     [userId, action, limit]
   );
-  return Number(rows?.[0]?.count || 0);
+  if (!rows?.[0]) throw new Error('KI-Limit konnte nicht geprüft werden.');
+  return Number(rows[0].count);
 }
 
 function sendError(res, error, requestId) {

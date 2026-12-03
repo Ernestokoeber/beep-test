@@ -160,7 +160,10 @@ BT.account = (function() {
         const loggedIn = await BT.sync.login(form.get('email'), form.get('password'));
         authStatus.textContent = '';
         BT.util.toast(BT.sync.getState().status === 'synced' ? 'Anmeldung erfolgreich. Datenstand geprüft.' : 'Angemeldet. Der Datenabgleich ist noch nicht möglich.');
-        location.hash = loggedIn.role === 'player' ? '#/individual' : '#/dashboard';
+        let checkinReturn;
+        try { checkinReturn = sessionStorage.getItem('courthub_checkin_return'); sessionStorage.removeItem('courthub_checkin_return'); } catch {}
+        location.hash = loggedIn.role === 'player' && /^#\/checkin\/[A-Za-z0-9_-]{32,96}$/.test(checkinReturn || '')
+          ? checkinReturn : loggedIn.role === 'player' ? '#/individual' : '#/dashboard';
       } catch (error) {
         authStatus.textContent = 'Fehler: ' + error.message;
         authStatus.focus();

@@ -2,6 +2,7 @@ import webpush from 'web-push';
 import { transaction } from '../../_lib/db.js';
 import { method, noStore, safeError } from '../../_lib/http.js';
 import { createIndividualAIDraftHandler } from './ai-drafts.js';
+import { validPushEndpoint } from '../../_lib/push-endpoint.js';
 
 function authorized(req) {
   const expected = process.env.CRON_SECRET;
@@ -9,7 +10,6 @@ function authorized(req) {
 }
 
 function pushPayload(notification) {
-  const payload = notification.payload || {};
   if (notification.kind === 'attendance') {
     return {
       title: 'Individualtraining heute',
@@ -21,8 +21,8 @@ function pushPayload(notification) {
   if (notification.kind === 'focus') {
     return {
       title: 'Dein Wochenfokus',
-      body: [payload.title, payload.cueOne, payload.cueTwo].filter(Boolean).join(' · '),
-      tag: notification.notification_key,
+      body: 'Öffne dein angemeldetes Spielerkonto, um deinen Wochenfokus zu lesen.',
+      tag: 'courthub-individual',
       url: '/#/individual'
     };
   }
@@ -118,11 +118,17 @@ export function createIndividualReminderHandler(deps = {}) {
         ));
         let delivered = false;
         for (const subscription of subscriptions.rows) {
+          if (!validPushEndpoint(subscription.endpoint)) {
+            await runTransaction(client => client.query(
+              `UPDATE individual_push_subscriptions SET active = FALSE, revoked_at = clock_timestamp() WHERE id = $1`, [subscription.id]
+            ));
+            continue;
+          }
           try {
             await sender.sendNotification({
-              endpoint: subscription.endpoint,
+              endpoint: new URL(subscription.endpoint).href,
               keys: { p256dh: subscription.p256dh, auth: subscription.auth_secret }
-            }, JSON.stringify(pushPayload(notification)), { TTL: 21_600, urgency: 'normal' });
+            }, JSON.stringify(pushPayload(notification)), { TTL: 21_600, urgency: 'normal', timeout: 10_000 });
             delivered = true;
           } catch (error) {
             if ([404, 410].includes(error?.statusCode)) {

@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { databaseConfig } from '../api/_lib/database-config.js';
 
 const { Pool } = pg;
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -14,8 +15,7 @@ if (rollback && process.env.ALLOW_DESTRUCTIVE_MIGRATION_ROLLBACK !== 'yes') {
 }
 
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: process.env.NODE_ENV === 'development' ? undefined : { rejectUnauthorized: false },
+  ...databaseConfig(),
   max: 1,
   idleTimeoutMillis: 10_000,
   connectionTimeoutMillis: 10_000
