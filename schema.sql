@@ -43,6 +43,13 @@ CREATE TABLE IF NOT EXISTS ai_rate_limit (
   PRIMARY KEY (user_id, action)
 );
 
+CREATE TABLE IF NOT EXISTS auth_rate_limit (
+  subject_hash TEXT PRIMARY KEY,
+  window_start TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  count INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS auth_rate_limit_window_idx ON auth_rate_limit(window_start);
+
 CREATE TABLE IF NOT EXISTS checkin_links (
   id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
@@ -59,6 +66,7 @@ CREATE TABLE IF NOT EXISTS checkin_submissions (
   link_id      UUID NOT NULL REFERENCES checkin_links(id) ON DELETE CASCADE,
   player_id    TEXT NOT NULL,
   player_name  TEXT NOT NULL,
+  submitted_by UUID REFERENCES users(id) ON DELETE SET NULL,
   submitted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (link_id, player_id)
 );

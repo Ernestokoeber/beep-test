@@ -254,7 +254,7 @@
     if (request !== routeRequest) return;
     BT.individualInvite?.legacyRoute?.();
     const hash = location.hash || '#/dashboard';
-    if (BT.sync?.getState?.().user?.role === 'player' && !hash.startsWith('#/individual') && !hash.startsWith('#/personal') && hash !== '#/account') {
+    if (BT.sync?.getState?.().user?.role === 'player' && !hash.startsWith('#/individual') && !hash.startsWith('#/personal') && !hash.startsWith('#/checkin/') && hash !== '#/account') {
       location.replace('#/individual');
       return;
     }

@@ -23,7 +23,7 @@ export default async function handler(req, res) {
                   'submittedAt', s.submitted_at
                 ) ORDER BY s.submitted_at) FILTER (WHERE s.id IS NOT NULL), '[]'::json) AS submissions
            FROM checkin_links l
-           LEFT JOIN checkin_submissions s ON s.link_id = l.id
+           LEFT JOIN checkin_submissions s ON s.link_id = l.id AND s.submitted_by IS NOT NULL
           WHERE l.organization_id = $1 AND l.training_id = $2
             AND l.revoked_at IS NULL AND l.expires_at > now()
           GROUP BY l.id

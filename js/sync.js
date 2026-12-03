@@ -342,6 +342,7 @@ BT.sync = (function() {
   }
 
   async function setSession(result) {
+    await pushCleanup;
     sessionEpoch += 1;
     hasRemoteSnapshot = false;
     remoteDataTimestamp = 0;
@@ -376,7 +377,26 @@ BT.sync = (function() {
     return result.user;
   }
 
+  let pushCleanup = Promise.resolve();
+  async function revokeDevicePush(token) {
+    if (!navigator.serviceWorker?.getRegistration) return;
+    try {
+      const registration = await navigator.serviceWorker.getRegistration();
+      const subscription = await registration?.pushManager?.getSubscription();
+      if (subscription) {
+        // Revoke in the browser even when offline. Use the captured old token for
+        // server cleanup; a new account must never authorize this deletion.
+        await Promise.allSettled([
+          subscription.unsubscribe(),
+          token ? BT.api.removeIndividualPush?.(subscription.endpoint, token) : undefined
+        ]);
+      }
+      for (const notification of await registration?.getNotifications?.() || []) notification.close();
+    } catch { /* Local unsubscription and generic payloads protect offline logout. */ }
+  }
+
   function logout() {
+    pushCleanup = revokeDevicePush(BT.api.getToken());
     sessionEpoch += 1;
     hasRemoteSnapshot = false;
     remoteDataTimestamp = 0;

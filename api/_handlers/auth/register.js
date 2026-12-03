@@ -1,6 +1,6 @@
 import { transaction } from '../../_lib/db.js';
 import { hashPassword, safeEqual, signToken, validEmail, validPassword } from '../../_lib/auth.js';
-import { claimIndividualInvite } from '../../_lib/individual-access.js';
+import { claimIndividualInvite, hashIndividualInviteToken } from '../../_lib/individual-access.js';
 import { method, noStore, safeError } from '../../_lib/http.js';
 
 export default async function handler(req, res) {
@@ -19,14 +19,13 @@ export default async function handler(req, res) {
     const result = await transaction(async (client) => {
       await client.query("SELECT pg_advisory_xact_lock(hashtext('beep-test-registration'))");
 
-      const existing = await client.query('SELECT 1 FROM users WHERE email = $1', [normalizedEmail]);
-      if (existing.rowCount > 0) return { status: 409, error: 'Diese E-Mail ist bereits registriert.' };
-
       const countResult = await client.query('SELECT count(*)::int AS count FROM users');
       const isFirstUser = countResult.rows[0].count === 0;
       const bootstrapEmail = String(process.env.BOOTSTRAP_ADMIN_EMAIL || '').trim().toLowerCase();
-      if (isFirstUser && (!bootstrapEmail || normalizedEmail !== bootstrapEmail)) {
-        return { status: 403, error: 'Das erste Administratorkonto ist für die konfigurierte TSV-E-Mail reserviert.' };
+      const bootstrapSecret = process.env.BOOTSTRAP_ADMIN_SECRET;
+      if (isFirstUser && (!bootstrapEmail || normalizedEmail !== bootstrapEmail ||
+          !bootstrapSecret || bootstrapSecret.length < 32 || !safeEqual(inviteCode, bootstrapSecret))) {
+        return { status: 403, error: 'Die Einladung ist ungültig.' };
       }
       const isIndividualRegistration = !isFirstUser && typeof individualInviteToken === 'string' && individualInviteToken.length > 0;
       const configuredInvite = process.env.REGISTRATION_INVITE_CODE;
@@ -38,20 +37,27 @@ export default async function handler(req, res) {
       const teamSlug = process.env.TEAM_SLUG || 'tsv-lindau-basketball';
       let organization;
       if (isIndividualRegistration) {
+        if (individualInviteToken.length < 24 || individualInviteToken.length > 512) return { status: 403, error: 'Die Individual-Einladung ist ungültig oder abgelaufen.' };
         const invitationOrganization = await client.query(
           `SELECT o.id, o.name, o.slug
              FROM individual_invites ii
              JOIN organizations o ON o.id = ii.organization_id
-            WHERE ii.token_hash = encode(digest($1, 'sha256'), 'hex')
+            WHERE ii.token_hash = $1
               AND ii.used_at IS NULL
               AND ii.revoked_at IS NULL
               AND ii.expires_at > clock_timestamp()
             LIMIT 1`,
-          [individualInviteToken]
+          [hashIndividualInviteToken(individualInviteToken)]
         );
         organization = invitationOrganization.rows[0];
         if (!organization) return { status: 403, error: 'Die Individual-Einladung ist ungültig oder abgelaufen.' };
-      } else {
+      }
+
+      // Check invitation authority before disclosing whether an account exists.
+      const existing = await client.query('SELECT 1 FROM users WHERE email = $1', [normalizedEmail]);
+      if (existing.rowCount > 0) return { status: 409, error: 'Diese E-Mail ist bereits registriert.' };
+
+      if (!isIndividualRegistration) {
         const organizationResult = await client.query(
           `INSERT INTO organizations (name, slug)
            VALUES ($1, $2)

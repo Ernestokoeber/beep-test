@@ -1,12 +1,12 @@
 import pg from 'pg';
+import { databaseConfig } from './database-config.js';
 
 const { Pool } = pg;
 
 let pool = globalThis.__beepTestPool;
 if (!pool) {
   pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-    ssl: process.env.NODE_ENV === 'development' ? undefined : { rejectUnauthorized: false },
+    ...databaseConfig(),
     max: 3,
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 10_000

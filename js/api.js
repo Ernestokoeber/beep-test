@@ -17,7 +17,7 @@ BT.api = (function() {
   async function request(path, options) {
     const config = options || {};
     const headers = { 'Content-Type': 'application/json' };
-    const token = getToken();
+    const token = config.token === undefined ? getToken() : config.token;
     if (config.auth !== false && token) headers.Authorization = 'Bearer ' + token;
 
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -112,9 +112,9 @@ BT.api = (function() {
     }),
     getCheckin: (trainingId) => request('/checkin/manage?trainingId=' + encodeURIComponent(trainingId)),
     revokeCheckin: (trainingId) => request('/checkin/manage?trainingId=' + encodeURIComponent(trainingId), { method: 'DELETE' }),
-    getPublicCheckin: (token) => request('/checkin/public?token=' + encodeURIComponent(token), { auth: false }),
+    getPublicCheckin: (token) => request('/checkin/public?token=' + encodeURIComponent(token)),
     submitPublicCheckin: (token, playerId) => request('/checkin/public', {
-      method: 'POST', auth: false, body: { token, playerId }
+      method: 'POST', body: { token, playerId }
     }),
     syncWebsiteGames: (config) => {
       const value = config || {};
@@ -135,8 +135,8 @@ BT.api = (function() {
     individualPlanProposal: (action,payload={}) => request('/individual/plan-proposals',{method:'POST',body:{action,...payload},timeoutMs:55_000}),
     individualAIDraft: (action, payload = {}) => request('/individual/ai-drafts', { method: 'POST', body: { action, ...payload }, timeoutMs: 55_000 }),
     getIndividualPushKey: () => request('/individual/push'),
-    saveIndividualPush: (subscription) => request('/individual/push', { method: 'POST', body: subscription }),
-    removeIndividualPush: (endpoint) => request('/individual/push', { method: 'DELETE', body: { endpoint } }),
+    saveIndividualPush: (subscription, token) => request('/individual/push', { method: 'POST', body: subscription, token }),
+    removeIndividualPush: (endpoint, token) => request('/individual/push', { method: 'DELETE', body: { endpoint }, token }),
     syncIndividualMutations: (mutations) => request('/individual/sync', { method: 'POST', body: { mutations } })
   };
 })();

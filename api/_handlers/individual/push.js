@@ -3,6 +3,7 @@ import { transaction } from '../../_lib/db.js';
 import { isIndividualPlayer, requireMembership } from '../../_lib/auth.js';
 import { findIndividualProfile } from '../../_lib/individual-access.js';
 import { method, noStore, safeError } from '../../_lib/http.js';
+import { validPushEndpoint } from '../../_lib/push-endpoint.js';
 
 function endpointHash(endpoint) {
   return createHash('sha256').update(endpoint).digest('hex');
@@ -23,7 +24,9 @@ export function createIndividualPushHandler(deps = {}) {
         const profile = await findIndividualProfile(auth, null, client.query.bind(client));
         if (!profile) throw new TypeError('Individualprofil nicht gefunden.');
         const endpoint = String(req.body?.endpoint || '');
-        if (!endpoint.startsWith('https://') || endpoint.length > 2048) throw new TypeError('Push-Endpunkt ist ungültig.');
+        // Deleting an old subscription must remain possible after tightening the
+        // destination policy. Only registration can enable outbound delivery.
+        if (endpoint.length < 1 || endpoint.length > 2048 || (req.method === 'POST' && !validPushEndpoint(endpoint))) throw new TypeError('Push-Endpunkt ist ungültig.');
         const hash = endpointHash(endpoint);
         if (req.method === 'DELETE') {
           await client.query(

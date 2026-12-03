@@ -17,7 +17,7 @@ async function query(sql,params=[]){
   const hashingInSQL=sql.includes('digest(');const hash=hashingInSQL?createHash('sha256').update(params[0]).digest('hex'):params[0];
   assert(sql.includes('ii.used_at IS NULL')&&sql.includes('ii.revoked_at IS NULL')&&sql.includes('ii.expires_at > clock_timestamp()'),'Einladung muss verwendet/widerrufen/abgelaufen ausschließen');
   if(hash!==state.invite.hash||state.invite.used||state.invite.revoked||state.invite.expired)return {rows:[]};
-  if(hashingInSQL)return {rows:[{id:ids.org,name:'Testteam',slug:'testteam'}]};
+  if(sql.includes('SELECT o.id'))return {rows:[{id:ids.org,name:'Testteam',slug:'testteam'}]};
   assert(sql.includes('FOR UPDATE'),'Einlösung benötigt Zeilensperre');return {rows:[{id:'invite-fixture',organization_id:ids.org,individual_profile_id:ids.profile}]};
  }
  if(sql.includes('INSERT INTO users')){assert.notEqual(params[2],'Testpasswort123');assert.match(params[2],/^\$2[aby]\$/);const u={id:'new-user-'+(state.users.length+1),email:params[0],display_name:params[1]};state.users.push(u);return {rows:[u]};}

@@ -15,6 +15,7 @@ function fixture({ status = 'completed', failPublic = false, changeNotes = false
   const published = [];
   const auth = { sub: draftId, organization_id: sessionId, role };
   const query = async (sql, params = []) => {
+    if (sql.includes('INSERT INTO ai_rate_limit')) return { rows: [{ count: 1 }] };
     if (sql.includes('FROM individual_profiles ip')) return { rows: [{ id: profileId, player_profile_id: draftId }] };
     if (sql.includes('FROM workspaces')) return { rows: [{ data: { players: [{ id: draftId, name: 'Testspieler', position }] } }] };
     if (sql.includes('SELECT s.* FROM individual_sessions')) return { rows: [{ id: sessionId, status, unit_number: 1, scheduled_for: '2026-10-19T18:15:00Z', duration_minutes: 105 }] };

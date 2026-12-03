@@ -739,6 +739,10 @@ async function testTrainingLive(browser, name, options) {
     assert(Math.max(stationDimensions.document, stationDimensions.body) <= stationDimensions.viewport + 1, `${name}: Belastungsansicht erzeugt horizontalen Überlauf ${JSON.stringify(stationDimensions)}`);
     await page.locator('[data-page-back]').tap();
     await page.locator('a[href$="/live"]').tap();
+    await page.getByRole('heading', { name: 'Anwesenheit', exact: true }).waitFor();
+    assert(await page.locator('.training-live').count() === 0, `${name}: Stationstraining startet ohne erfasste Anwesenheit`);
+    await page.locator('[data-status="present"]').first().tap();
+    await page.goto(baseUrl + '/#/training/' + encodeURIComponent(stationTraining.id) + '/live', { waitUntil: 'domcontentloaded' });
     await page.getByRole('heading', { name: 'Durchführung', exact: true }).waitFor();
     assert(await page.locator('[data-live="block-name"]').innerText() === 'Readiness-Check & Tagesziel', `${name}: Stationstraining startet im falschen Block`);
     await page.getByRole('button', { name: /Nächster Block/ }).tap();

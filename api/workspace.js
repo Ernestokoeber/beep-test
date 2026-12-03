@@ -1,10 +1,8 @@
 import { query } from './_lib/db.js';
 import { canWrite, requireMembership } from './_lib/auth.js';
 import { method, noStore, safeError } from './_lib/http.js';
-import { filterWorkspaceForRole, hasValidDevelopmentShape, hasValidTacticsShape } from './_lib/workspace-data.js';
+import { filterWorkspaceForRole, hasValidDevelopmentShape, hasValidTacticsShape, serializeWorkspace } from './_lib/workspace-data.js';
 import { protectWorkspace } from '../js/live-game/merge.mjs';
-
-const MAX_WORKSPACE_BYTES = 4 * 1024 * 1024;
 
 export default async function handler(req, res) {
   noStore(res);
@@ -72,10 +70,9 @@ export default async function handler(req, res) {
     let protectedData;
     try { protectedData = protectWorkspace(data, current.data, confirmedGameDeletions); }
     catch (error) { return res.status(['collision','sequence','deletion'].includes(error.code) ? 409 : 400).json({ error: error.message }); }
-    const serialized = JSON.stringify(protectedData);
-    if (Buffer.byteLength(serialized, 'utf8') > MAX_WORKSPACE_BYTES) {
-      return res.status(413).json({ error: 'Der Teamdatenbestand ist zu groß für die Synchronisierung.' });
-    }
+    let serialized;
+    try { serialized = serializeWorkspace(protectedData); }
+    catch (error) { if (error.publicStatus) return res.status(error.publicStatus).json({ error: error.message }); throw error; }
 
     const { rows } = await query(
       `UPDATE workspaces
