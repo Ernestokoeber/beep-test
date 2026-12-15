@@ -328,8 +328,8 @@ BT.trainingLive = (() => {
         <div class="tl-sync-head"><strong>Abgleich dieses Trainings</strong><button type="button" data-live-action="sync-close">Schließen</button></div>
         <p data-live="sync-detail"></p>
         <p data-live="sync-result" role="status"></p>
-        <div data-live="sync-list"></div>
         <p data-live="sync-clear" hidden>Keine offenen Konflikte in diesem Training.</p>
+        <div data-live="sync-list"></div>
         <button type="button" data-live-action="sync-retry" hidden>Jetzt abgleichen</button>
       </dialog>
       <div class="training-live-progress" data-live="progress" aria-label="Trainingsfortschritt"></div>
@@ -446,7 +446,7 @@ BT.trainingLive = (() => {
     const closeButton=dialog.querySelector('[data-live-action="sync-close"]');
     root.querySelector('[data-live="sync-clear"]').hidden=!!open.length || !data || !!view.resolving;
     BT.trainingReview?.render(list,{
-      trainingId:training.id,data,
+      trainingId:training.id,data,recent:view.recentDecision,
       valid:()=>active===view && authorized() && dialog.open,
       ready:()=>!view.saveTimer && view.localWrite!=='error' && view.localWrite!=='writing',
       message:value=>text('sync-result',value),
@@ -460,7 +460,7 @@ BT.trainingLive = (() => {
           closeButton.focus({preventScroll:true});
         }
       },
-      saved:changedClock=>{
+      saved:(changedClock,record)=>{
         // Start the next live edit from the committed snapshot, including its
         // storage merge baseline. Never restart a running timer on review.
         const latest=BT.storage.getTraining(training.id);
@@ -471,7 +471,9 @@ BT.trainingLive = (() => {
           syncLauncher(latest);
           renderStatic();
         }
-        text('sync-result','Entscheidung auf diesem Gerät gespeichert.');
+        view.recentDecision=record.resolved?{id:record.id,at:record.resolved.at}:null;
+        list.querySelector('details')?.removeAttribute('open');
+        text('sync-result',record.resolved?'Entscheidung auf diesem Gerät gespeichert.':'Entscheidung zurückgenommen. Du kannst neu wählen.');
       }
     });
     const retry=root.querySelector('[data-live-action="sync-retry"]');
@@ -567,6 +569,8 @@ BT.trainingLive = (() => {
     if (action==='sync-info') {
       if (active.saveTimer) save();
       const dialog=active.root.querySelector('.tl-sync-info');
+      active.recentDecision=null;
+      dialog.querySelector('details')?.removeAttribute('open');
       dialog.querySelector('[data-live="sync-result"]').textContent='';
       dialog.showModal();
       dialog.scrollTop=0;

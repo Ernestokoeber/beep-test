@@ -54,24 +54,29 @@ BT.trainingReview = (() => {
     if (!root) return;
     const live=options.trainingId!=null;
     const data=writable()?(live?options.data:BT.storage.load()):null;
-    const rows=(data?.trainingReviews || []).filter(r=>!live || (!r.resolved && r.trainingId===options.trainingId));
+    const rows=(data?.trainingReviews || []).filter(r=>!live || r.trainingId===options.trainingId);
     if (!rows.length) {root.hidden=true;root.replaceChildren();snapshots.delete(root);return;}
-    const snapshot=JSON.stringify(rows.map(r=>[r,merge.locate(data,r)?.value]));
+    const snapshot=JSON.stringify([options.recent,rows.map(r=>[r,merge.locate(data,r)?.value,
+      live && r.resolved && merge.canUndo(data,r)])]);
     if (snapshots.get(root)===snapshot) return;
     snapshots.set(root,snapshot);
+    const expanded=root.querySelector('details')?.open;
     root.replaceChildren();root.hidden=false;
     const count=rows.filter(r=>!r.resolved).length;
-    node(root,'h3',live?(count===1?'1 offener Konflikt':count+' offene Konflikte'):
+    if (count || !live) node(root,'h3',live?(count===1?'1 offener Konflikt':count+' offene Konflikte'):
       count?'Trainingseinträge prüfen ('+count+')':'Geprüfte Trainingseinträge');
     if (count) node(root,'p',live?'Beide Angaben bleiben im Verlauf erhalten.':'Beide Angaben bleiben gespeichert. Bis zur Entscheidung zählt der Eintrag im Training.');
     const history=document.createElement('details');
-    node(history,'summary','Bisherige Entscheidungen');
+    history.open=!!expanded;
+    node(history,'summary','Bisherige Entscheidungen'+(live?' ('+(rows.length-count)+')':''));
+    const lastAction=row=>row.resolved?.at || row.undoHistory?.at(-1)?.undoneAt || '';
+    if (live) rows.sort((a,b)=>lastAction(b).localeCompare(lastAction(a)));
     for (const r of rows) {
       const area=node(r.resolved?history:root,'article');
       node(area,'strong',describe(r,data));
       const hit=merge.locate(data,r);
       const same=hit && merge.equal(hit.value,r.current);
-      const short=live && same && [r.current,r.alternate].every(v=>display(v).length<=12);
+      const short=live && (same || r.resolved) && [r.current,r.alternate].every(v=>display(v).length<=12);
       const values=short?node(area,'div'):area;
       if (short) values.className='tr-pair';
       function show(title,v) {
@@ -80,24 +85,43 @@ BT.trainingReview = (() => {
       }
       show(r.resolved || !same?'Beim Abgleich':'Im Training',r.current);
       show('Andere Angabe',r.alternate);
+      const buttons=document.createElement('div');
+      buttons.className='form-actions';
       if (r.resolved) {
-        node(area,'p',({keep:'Stand beibehalten',other:'Andere Angabe übernommen',sum:'Getrennte Serien addiert'})[r.resolved.action] || 'Geprüft');
+        const label=({keep:'Stand beibehalten',other:'Andere Angabe übernommen',sum:'Getrennte Serien addiert'})[r.resolved.action] || 'Geprüft';
+        node(area,'p',label+(live && r.resolved.at?' · '+new Date(r.resolved.at).toLocaleTimeString('de-DE'):''));
+        if (live && merge.canUndo(data,r)) {
+          area.append(buttons);
+          choose('undo','Rückgängig');
+          if (options.recent?.id===r.id && options.recent.at===r.resolved.at) {
+            const quick=document.createElement('div');
+            quick.className='tr-undo';
+            root.prepend(quick);
+            node(quick,'strong',describe(r,data));
+            node(quick,'p',label+(r.resolved.action==='sum'?' · '+display(hit.value):''));
+            choose('undo','Rückgängig',quick);
+          }
+        } else if (live) {
+          node(area,'p',r.path.length===1 && r.path[0]==='liveSession' && r.resolved.action==='other' && !r.resolved.clock
+            ? 'Für diesen älteren Live-Verlauf fehlt der gespeicherte Vergleichsstand. Keine Rücknahme möglich.'
+            : 'Der Eintrag hat sich inzwischen geändert. Die Rücknahme ist gesperrt, damit neuere Daten erhalten bleiben.');
+        }
         continue;
       }
       if (!same) {
         show('Inzwischen im Training',hit?.value);
         node(area,'p','Der Eintrag hat sich inzwischen geändert. Du kannst den neuen Stand hier bestätigen.');
       }
-      const buttons=node(area,'div');
-      buttons.className='form-actions';
-      function choose(action,text) {
-        const button=node(buttons,'button',text);
+      area.append(buttons);
+      function choose(action,text,parent=buttons) {
+        const button=node(parent,'button',text);
         button.type='button';button.className='btn small';
         button.onclick=async()=>{
           const valid=()=>root.isConnected && writable() && (!live || options.valid());
-          if (!valid() || saving.has(root)) return;
-          const timeline=r.path.length===1 && r.path[0]==='liveSession';
-          if (timeline && action==='other' && !window.confirm('Anderen Live-Verlauf übernehmen? Dadurch können sich Übung, Uhr und Abschluss des Trainings ändern.')) return;
+          if (!button.isConnected || !valid() || saving.has(root)) return;
+          const undo=action==='undo';
+          const changesClock=r.path.length===1 && r.path[0]==='liveSession' && (undo?r.resolved.action:action)==='other';
+          if (changesClock && !window.confirm((undo?'Vorherigen Live-Verlauf wiederherstellen?':'Anderen Live-Verlauf übernehmen?')+' Dadurch können sich Übung, Uhr und Abschluss des Trainings ändern.')) return;
           const message=live?options.message:BT.util.toast;
           saving.add(root);
           root.inert=true;
@@ -114,7 +138,7 @@ BT.trainingReview = (() => {
               message('Der Stand hat sich geändert. Bitte nochmals prüfen.');return;
             }
             await BT.storage.save(fresh,{trainingOnly:true});
-            if (live && valid()) options.saved(timeline && action==='other');
+            if (live && valid()) options.saved(changesClock,record);
           } catch {
             if (valid()) message('Speichern fehlgeschlagen. Bitte erneut versuchen.');
           } finally {

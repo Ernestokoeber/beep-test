@@ -166,9 +166,14 @@ BT.trainingMerge = (() => {
   function merge(base,local,remote,target) {
     const [before,a,b]=[base,local,remote].map(x=>indexed(x?.trainings || [],'id'));
     if (!before || !a || !b) throw Error('Training ohne eindeutige ID. Abgleich gestoppt, beide Datenstände bleiben erhalten.');
-    const reviews=new Map();
-    for (const row of [...(remote.trainingReviews || []),...(local.trainingReviews || [])]) {
-      if (!reviews.has(row.id) || row.resolved) reviews.set(row.id,row);
+    // Reopening advances the review by one round. A stale copy of the
+    // previous decision must not close it again, even with clock skew.
+    const reviews=new Map((remote.trainingReviews || []).map(r=>[r.id,r]));
+    const round=row=>row?.undoHistory?.length || 0;
+    for (const row of local.trainingReviews || []) {
+      const server=reviews.get(row.id);
+      if (!server || round(row)>round(server) ||
+          (round(row)===round(server) && row.resolved && !server.resolved)) reviews.set(row.id,row);
     }
     const result={...target,trainingReviews:[...reviews.values()],trainings:[]};
     for (const id of new Set([...b.keys(),...a.keys()])) {
@@ -204,16 +209,57 @@ BT.trainingMerge = (() => {
       x.attempted-base.attempted>=x.made-base.made)) return;
     return {...a,made:a.made+b.made-base.made,attempted:a.attempted+b.attempted-base.attempted};
   }
+  const completion=t=>clone({status:t.status,endedAt:t.endedAt});
+  function chosenValue(row,action) {
+    if (action==='keep') return row.current;
+    if (action==='other') return row.alternate;
+    if (action==='sum') {
+      const result=sum(row);
+      if (result) return {...result,scoreRevision:'sum_'+row.id};
+    }
+  }
+  function canUndo(data,row) {
+    const choice=row.resolved;
+    if (!choice) return false;
+    const hit=locate(data,row);
+    if (!hit) return false;
+    if (choice.action==='other' && hit.key==='liveSession') {
+      return !!choice.clock && equal(hit.value,choice.clock.after) &&
+        equal(completion(hit.training),choice.clock.completion);
+    }
+    const expected=chosenValue(row,choice.action);
+    return expected!==undefined && equal(hit.value,expected);
+  }
+  function undo(data,row) {
+    if (!canUndo(data,row)) return false;
+    const {action,at,clock}=row.resolved;
+    if (action!=='keep') {
+      const {training,container,key}=locate(data,row);
+      container[key]=clone(row.current);
+      if (key==='liveSession') {
+        for (const field of ['status','endedAt']) {
+          if (own(clock.before,field)) training[field]=clock.before[field];
+          else delete training[field];
+        }
+      }
+      rebuild(training);
+    }
+    (row.undoHistory ||= []).push({action,at,undoneAt:new Date().toISOString()});
+    delete row.resolved;
+    return true;
+  }
   function resolve(data,row,action) {
+    if (action==='undo') return undo(data,row);
     const hit=locate(data,row);
     if (row.resolved || !['keep','other','sum'].includes(action)) return false;
+    const decision={action,at:new Date().toISOString()};
     if (action!=='keep') {
       if (!hit || !equal(hit.value,row.current)) return false;
       const {training,container,key}=hit;
-      const value=clone(action==='sum'?sum(row):row.alternate);
+      const value=clone(chosenValue(row,action));
       if (value===undefined) return false;
-      if (action==='sum') value.scoreRevision='sum_'+row.id;
       if (key==='liveSession') {
+        decision.clock={before:completion(training)};
         for (const block of value.blocks || []) {
           const current=training.liveSession.blocks.find(x=>x.id===block.id);
           if (current) {block.note=current.note;block.rating=current.rating;}
@@ -227,9 +273,15 @@ BT.trainingMerge = (() => {
       }
       container[key]=value;
       rebuild(training);
+      // The applied clock includes retained notes, ratings and rebuilt reports.
+      // Comparing against the raw alternate could undo later live edits.
+      if (decision.clock) {
+        decision.clock.after=clone(value);
+        decision.clock.completion=completion(training);
+      }
     }
-    row.resolved={action,at:new Date().toISOString()};
+    row.resolved=decision;
     return true;
   }
-  return {equal,one,merge,part,rebuild,identity,locate,sum,resolve};
+  return {equal,one,merge,part,rebuild,identity,locate,sum,canUndo,resolve};
 })();

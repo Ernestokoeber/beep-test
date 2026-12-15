@@ -175,6 +175,11 @@ html.training-live-open body {
 .training-live .tl-sync-info .form-actions {display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;margin-top:.8rem}
 .training-live .tl-sync-info .form-actions button {white-space:normal;width:100%;height:auto;line-height:1.3;font-size:.875rem;min-height:46px}
 .training-live .tl-sync-info .form-actions button:first-child {background:var(--tl-green);color:white}
+.tl-sync-info details {margin-top:.75rem;border-top:1px solid var(--tl-line)}
+.training-live .tl-sync-info summary {color:inherit;cursor:pointer;font-weight:700;line-height:1.35;padding:.85rem 0}
+.training-live .tl-sync-info .tr-undo {background:var(--tl-paper);color:var(--tl-ink);padding:.8rem;margin:.75rem 0;border-radius:.7rem;line-height:1.35}
+.training-live .tl-sync-info .tr-undo button {width:100%;background:var(--tl-green);color:white;font-size:1rem}
+.tl-sync-info [data-live="sync-list"]:has(details[open]) .tr-undo {display:none}
 @media (max-width:480px) {
   .training-live button.tl-sync {font-size:.75rem;gap:.4rem;padding-inline:.65rem}
   .tl-sync [data-live="sync-conflicts"] {max-width:8rem}

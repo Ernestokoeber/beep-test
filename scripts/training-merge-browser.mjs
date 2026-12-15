@@ -127,6 +127,35 @@ try {
   assert.equal((await b.read()).trainingReviews.length,1);
   assert.equal((await b.read()).trainings[0].freethrows.find(x=>x.playerId==='p').made,2);
   console.log('Review choice, replay and second-device convergence OK');
+  await a.setOnline(false);
+  await status('offline');
+  await bar.click();
+  await detail.locator('summary').click();
+  await detail.getByRole('button',{name:'Rückgängig'}).click();
+  await detail.getByText('1 offener Konflikt').waitFor();
+  assert.equal((await a.read()).trainings[0].freethrows.find(x=>x.playerId==='p').made,1);
+  await a.page.reload();
+  await status('offline');
+  assert.match(await bar.innerText(),/1 offener Konflikt/);
+  await a.setOnline(true);
+  await a.sync();
+  await status('synced');
+  await b.sync();
+  assert.equal((await b.read()).trainingReviews[0].resolved,undefined);
+  assert.equal((await b.read()).trainings[0].freethrows.find(x=>x.playerId==='p').made,1);
+  await bar.click();
+  await detail.getByText('Stand beibehalten').click();
+  await detail.locator('.tr-undo button').click();
+  await detail.getByRole('button',{name:/Getrennte Serien addieren .*2 von 2/}).click();
+  await detail.locator('.tr-undo button').waitFor();
+  await a.page.screenshot({path:join(tmpdir(),'courthub-undo-320.png')});
+  await detail.getByRole('button',{name:'Schließen'}).click();
+  await a.sync();
+  await status('synced');
+  await b.sync();
+  assert.equal((await b.read()).trainingReviews[0].undoHistory.length,2);
+  assert.equal(t().freethrows.find(x=>x.playerId==='p').made,2);
+  console.log('Offline undo, reload, second-device reopening and repeated choice without double counting OK');
   // Force a version change in between the last GET and the next PUT.
   await b.page.evaluate(()=>{
     const t=BT.storage.getTraining('train'); t.attendance[1].note='Bleibt länger'; BT.storage.upsertTraining(t);
@@ -172,9 +201,13 @@ try {
   });
   assert(clock);
   await bar.click();
-  assert.equal(await detail.locator('article').count(),2);
+  assert.equal(await detail.locator('[data-live="sync-list"] > article').count(),2);
   await detail.locator('article').filter({hasText:'Andere Notiz'}).getByText('Andere Angabe übernehmen').click();
   await detail.getByText('1 offener Konflikt').waitFor();
+  await detail.locator('.tr-undo button').click();
+  assert.equal(await a.page.locator('[data-live="note"]').inputValue(),'Neue Eingabe');
+  assert.equal((await a.read()).trainings[0].liveSession.blocks[0].runningSince,clock);
+  await detail.locator('article').filter({hasText:'Andere Notiz'}).getByText('Andere Angabe übernehmen').click();
   await detail.getByText('Stand beibehalten').click();
   await detail.getByText('Keine offenen Konflikte in diesem Training.').waitFor();
   await detail.getByRole('button',{name:'Schließen'}).click();
@@ -188,6 +221,12 @@ try {
   assert.equal(block.rating,'repeat');
   assert.equal(saved.trainingReviews.find(r=>r.id==='rating').resolved.action,'keep');
   assert.equal(saved.trainingReviews.find(r=>r.id==='unrelated').resolved,undefined);
+  await bar.click();
+  await detail.locator('summary').click();
+  const protectedRating=detail.locator('details article').filter({hasText:'Bewertung'});
+  await protectedRating.getByText(/Rücknahme ist gesperrt/).waitFor();
+  assert.equal(await protectedRating.getByRole('button').count(),0);
+  await detail.getByRole('button',{name:'Schließen'}).click();
   // Only an explicit timeline switch can replace the running block.
   await a.page.evaluate(async()=>{
     const data=BT.storage.load(),t=data.trainings[0],alternate=structuredClone(t.liveSession);
@@ -208,6 +247,21 @@ try {
   await detail.getByRole('button',{name:'Schließen'}).click();
   assert.match(await a.page.locator('[data-live="position"]').innerText(),/2 von 2/i);
   assert.equal((await a.read()).trainings[0].liveSession.blocks[0].note,'Andere Notiz');
+  await bar.click();
+  await detail.locator('summary').click();
+  await a.page.screenshot({path:join(tmpdir(),'courthub-undo-history.png')});
+  const undoClock=detail.locator('details article').filter({hasText:'Block 2'}).getByRole('button',{name:'Rückgängig'});
+  a.page.once('dialog',d=>d.dismiss());
+  await undoClock.click();
+  assert.equal((await a.read()).trainings[0].liveSession.activeIndex,1);
+  a.page.once('dialog',d=>d.accept());
+  await undoClock.click();
+  await detail.getByText('1 offener Konflikt').waitFor();
+  assert.equal((await a.read()).trainings[0].liveSession.blocks[0].runningSince,clock);
+  await detail.getByRole('button',{name:'Stand beibehalten'}).click();
+  await detail.getByRole('button',{name:'Schließen'}).click();
+  assert.equal(a.page.url(),url+'/live');
+  assert.match(await a.page.locator('[data-live="position"]').innerText(),/1 von 2/i);
   await a.setOnline(true);
   await a.sync();
   await status('synced');
