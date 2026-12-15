@@ -15,6 +15,8 @@ const base='http://127.0.0.1:'+port,shots=join(tmpdir(),'courthub-home-preview')
 try {
   for (const width of [320,390,768,1440]) {
     const context=await browser.newContext({viewport:{width,height:780},isMobile:width<900,hasTouch:width<900,locale:'de-DE',serviceWorkers:'block'});
+    // Exercise the existing full navigation, still available from the profile.
+    await context.addInitScript(()=>localStorage.setItem('courthub_full_navigation','1'));
     await context.route('**/api/**',r=>r.fulfill({status:401,contentType:'application/json',body:'{}'}));
     await context.addInitScript(()=>{window.BT={};let sync;Object.defineProperty(BT,'sync',{configurable:true,get:()=>sync,set(value){sync=value;const original=value.getState;value.getState=()=>({...original(),sessionEpoch:1,user:{id:'home-coach',role:'coach',displayName:'Coach',organization:{id:'home-test'}}});}});});
     const page=await context.newPage();page.setDefaultTimeout(15000);

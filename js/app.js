@@ -48,6 +48,7 @@
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.content = '#004b2b';
     }
+    if (document.documentElement.classList.contains('ch-mode')) BT.court.updateColor();
     const btn = document.querySelector('[data-role="theme-toggle"]');
     if (btn) btn.textContent = theme === 'dark' ? '☀️' : '🌙';
   }
@@ -299,7 +300,10 @@
 
     setActiveNav(hash);
 
-    if (hash === '#/personal/account') {
+    const courtPage = BT.court?.prepare(hash);
+    if (courtPage) {
+      BT.court.render(app, courtPage, hash);
+    } else if (hash === '#/personal/account') {
       BT.account.render(app);
       BT.personalTraining.navigation(hash);
     } else if (personalWorkspace) {
@@ -340,6 +344,7 @@
       app.replaceChildren(dashboardView);
     } else if (hash === '#/management') {
       app.append(BT.util.renderTemplate('tpl-management'));
+      BT.court?.management(app);
     } else if (hash === '#/players/new') {
       BT.players.renderEditor(app);
     } else if (hash === '#/players') {
@@ -358,8 +363,9 @@
       BT.fridayIndividual.render(app, hash);
     } else if (hash === '#/training') {
       BT.trainingPages.renderList(app);
-    } else if (hash === '#/training/new') {
-      BT.trainingPages.renderNew(app);
+    } else if (hash === '#/training/new' || hash.startsWith('#/training/new?')) {
+      const date = new URLSearchParams(hash.split('?')[1]).get('date');
+      BT.trainingPages.renderNew(app, BT.calendar.validDate(date) ? date : undefined);
     } else if (hash.startsWith('#/training/')) {
       const [path, query = ''] = hash.slice('#/training/'.length).split('?');
       let parts;
@@ -487,8 +493,9 @@
   window.addEventListener('hashchange', route);
   window.addEventListener('bt-sync-change', () => {
     const hash = location.hash || '#/dashboard';
+    if (BT.court?.refresh(hash)) return;
     if (hash === '#/team') BT.dashboard?.refresh?.();
-    if (hash === '#/dashboard' || hash === '#/' || hash === '') route();
+    if (['#/dashboard','#/','#/squad','#/fixtures'].includes(hash) || hash.startsWith('#/session/')) route();
   });
   let initialized = false;
   async function init() {

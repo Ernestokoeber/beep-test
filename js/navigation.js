@@ -75,6 +75,7 @@ BT.navigation = (function() {
     }
     if (/^#\/player\/[^/]+\/[^/]+$/.test(hash)) return hash.slice(0, hash.lastIndexOf('/'));
     if (hash.startsWith('#/player/') || hash === '#/players/new') return '#/players';
+    if (hash.startsWith('#/session/')) return '#/dashboard';
     if (hash.startsWith('#/friday-individual/training/')) return '#/friday-individual';
     if (hash.startsWith('#/friday-individual/move/')) {
       const training=new URLSearchParams(hash.split('?')[1]||'').get('training');
@@ -137,7 +138,7 @@ BT.navigation = (function() {
     document.title = current.title + ' · CourtHub';
     const button = document.querySelector('[data-page-back]');
     if (button) {
-      const rootPage = ['#/team', '#/players', '#/training', '#/games', '#/tactics', '#/dashboard', '#/', '#/individual', '#/personal'].includes(current.hash);
+      const rootPage = ['#/team', '#/players', '#/training', '#/games', '#/tactics', '#/squad', '#/fixtures', '#/dashboard', '#/', '#/individual', '#/personal'].includes(current.hash);
       button.hidden = rootPage;
       const parent = current.parent?.title;
       button.setAttribute('aria-label', parent ? 'Zurück zu ' + parent : 'Zurück zur Übersicht');

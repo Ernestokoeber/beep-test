@@ -6,7 +6,7 @@ BT.coachBriefing = (() => {
   const route = (kind,id) => '#/briefing?'+kind+'='+encodeURIComponent(id);
   let root=null,timer=null;
 
-  function gameBriefing(game) {
+  function gamePreparation(game) {
     const selected=game.liveStats?.sessions?.find(s=>s.id===game.liveStats.selectedSessionId);
     const sessions=game.liveStats?.sessions || [];
     const revisions=game.matchday?.revisions || [];
@@ -17,6 +17,15 @@ BT.coachBriefing = (() => {
     const plan=selected?.gameplan || (!sessionConflict && !draftConflict ? heads[0]?.value : null) || {};
     const preparation=sessionConflict || (!selected && draftConflict) ? {roster:[],startingFive:[],staff:[]} : BT.games.preparationState(game);
     const roster=preparation.roster || [],players=roster.filter(p=>p.gameStatus!=='dnp');
+    return {selected,sessionConflict,draftConflict,plan,preparation,roster,players};
+  }
+  function gamePreview(game) {
+    const {selected,sessionConflict,draftConflict,plan,players}=gamePreparation(game);
+    return {count:players.length,goals:plan.goals || '',side:plan.ownSide || selected?.ownSide,
+      conflict:sessionConflict || draftConflict};
+  }
+  function gameBriefing(game) {
+    const {sessionConflict,draftConflict,plan,preparation,roster,players}=gamePreparation(game);
     const staff=preparation.staff || plan.staff || [];
     const opponent=plan.opponentPlan,defense=opponent?.defense;
     const sections=[],cautions=[];
@@ -140,5 +149,5 @@ BT.coachBriefing = (() => {
     const target=href ? [...root.querySelectorAll('a')].find(a=>a.getAttribute('href')===href) : action ? root.querySelector('[data-action="'+action+'"]') : section ? [...root.querySelectorAll('[data-briefing-section]')].find(s=>s.dataset.briefingSection===section)?.querySelector('summary') : null;
     (target || (focused ? root.querySelector('h2') : null))?.focus({preventScroll:true});
   }
-  return {render,refresh,cleanup,build};
+  return {render,refresh,cleanup,build,gamePreview};
 })();

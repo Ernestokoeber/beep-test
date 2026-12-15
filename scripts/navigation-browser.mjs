@@ -52,12 +52,10 @@ try {
    return {player:players[24].id,archived:archived.id,training:training.id};
   });
   await page.reload();await page.locator('[data-player-link]').first().waitFor();
-  if(width<=900) {
-   assert.deepEqual(await page.locator('.mobile-dock [data-team-nav]:visible small').allTextContents(),['Heute','Training','Team','Taktik','Spiele'],'Fünf feste Hauptbereiche fehlen.');
-   assert.equal(await page.locator('.mobile-dock a:visible').count(),5);
-  } else {
-   assert.equal(await page.locator('.primary-navigation a:visible').count(),5,'Alle fünf Hauptbereiche bleiben auch am Desktop erreichbar.');
-  }
+  const nav = page.locator(width<=900 ? '.mobile-dock' : '.topbar .ch-tabs');
+  assert.deepEqual(await nav.locator('a:visible span').allTextContents(),['Woche','Team','Spiele']);
+  assert.equal(await nav.locator('a:visible').count(),3);
+  assert.equal(await nav.locator('a:visible[aria-current="page"]').getAttribute('href'),'#/squad');
   await page.locator('[data-role="player-search"]').fill('Spieler');
   const link=page.locator('[data-player-link][href="#/player/'+ids.player+'"]');
   await link.scrollIntoViewIfNeeded();

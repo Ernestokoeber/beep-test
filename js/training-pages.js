@@ -104,11 +104,11 @@ BT.trainingPages = (() => {
   function bindDraft(form) {
     form.addEventListener('input',()=>remember({draft:Object.fromEntries(new FormData(form))}));
   }
-  function renderNew(target) {
+  function renderNew(target, date) {
     const draft = state().draft || {};
     const root = shell(target,'new','Training planen','Erst der Rahmen. Den Ablauf stellst du danach zusammen.');
     if(!writable()){root.insertAdjacentHTML('beforeend','<p>Du hast hier Lesezugriff.</p>'+link('#/training','Alle Trainings'));return;}
-    root.insertAdjacentHTML('beforeend',`<form class="tp-form"><label>Datum<input required name="date" type="date" value="${esc(draft.date || BT.util.todayISO())}"></label><label>Beginn<input required name="startTime" type="time" value="${esc(draft.startTime || BT.storage.getSetting('trainingStartTime','20:15'))}"></label><label>Dauer in Minuten<input required name="duration" type="number" inputmode="numeric" min="15" max="240" value="${esc(draft.duration || BT.storage.getSetting('trainingDurationMinutes',90))}"></label><label>Schwerpunkt<input name="note" maxlength="300" placeholder="Zum Beispiel: Verteidigung im Team" value="${esc(draft.note || '')}"></label><div class="tp-form-actions"><button class="btn primary" type="submit">Training anlegen</button><button class="btn" type="button" data-cancel>Zurück</button></div></form>`);
+    root.insertAdjacentHTML('beforeend',`<form class="tp-form"><label>Datum<input required name="date" type="date" value="${esc(draft.date || date || BT.util.todayISO())}"></label><label>Beginn<input required name="startTime" type="time" value="${esc(draft.startTime || BT.storage.getSetting('trainingStartTime','20:15'))}"></label><label>Dauer in Minuten<input required name="duration" type="number" inputmode="numeric" min="15" max="240" value="${esc(draft.duration || BT.storage.getSetting('trainingDurationMinutes',90))}"></label><label>Schwerpunkt<input name="note" maxlength="300" placeholder="Zum Beispiel: Verteidigung im Team" value="${esc(draft.note || '')}"></label><div class="tp-form-actions"><button class="btn primary" type="submit">Training anlegen</button><button class="btn" type="button" data-cancel>Zurück</button></div></form>`);
     const form = root.querySelector('form'); bindDraft(form);
     form.querySelector('[data-cancel]').onclick = ()=>goBack('#/training');
     form.onsubmit = event => {

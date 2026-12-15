@@ -21,6 +21,7 @@ try {
       await page.reload();
       // The route must also be discoverable from the mobile menu.
       await page.locator('.manage-link').tap();
+      await page.locator('.ch-more > summary').click();
       await page.locator('.management-page a[href="#/jerseys"]').tap();
       await page.locator('[data-kit="home"] [data-action="new"]').tap();
       await page.getByLabel('Spieler', { exact: true }).selectOption(ids[0]);

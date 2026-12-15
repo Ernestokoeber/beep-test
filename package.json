@@ -25,7 +25,7 @@
     "test:training:browser": "node scripts/training-pages-browser.mjs",
     "test:tactics:browser": "node scripts/tactics-pages-browser.mjs",
     "test:games:browser": "node scripts/game-pages-browser.mjs",
-    "test:home:browser": "node scripts/home-browser.mjs",
+    "test:home:browser": "node scripts/court-browser.mjs && node scripts/home-browser.mjs",
     "test:briefing:browser": "node scripts/briefing-pages-browser.mjs",
     "test:insights:browser": "node scripts/insights-browser.mjs",
     "test:calendar:browser": "node scripts/calendar-browser.mjs",

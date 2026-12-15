@@ -9,6 +9,8 @@ const html = readFileSync(resolve(root, 'index.html'), 'utf8');
 const css = readFileSync(resolve(root, 'style.css'), 'utf8');
 const dom = new JSDOM(html, { url: 'https://coach.tsv-lindau.de/#/dashboard', runScripts: 'outside-only', pretendToBeVisual: true });
 const { window } = dom;
+// Keep regression coverage of the optional full navigation.
+window.localStorage.setItem('courthub_full_navigation', '1');
 window.scrollTo = () => {}; // Actual scroll restoration is covered in navigation-browser.mjs.
 
 window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 
 export async function verifyMobileCoaching(browser, contextOptions, name, baseUrl) {
   const context = await browser.newContext({...contextOptions, serviceWorkers: 'block'});
+  // Exercise the existing full navigation, still available from the profile.
+  await context.addInitScript(()=>localStorage.setItem('courthub_full_navigation','1'));
   const page = await context.newPage();
   await page.emulateMedia({reducedMotion: 'reduce'});
   const errors = [];

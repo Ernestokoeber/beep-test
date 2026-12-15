@@ -20,6 +20,8 @@ try {
     try {
       await page.goto(base+'/#/dashboard');
       await page.evaluate(async()=>{for(const date of ['2027-01-15','2027-01-22'])BT.storage.upsertTraining({date,startTime:'20:15',attendance:[],plan:{summary:'Existing January plan',drills:[]}});await BT.storage.flush();});
+      await page.locator('.manage-link').click();
+      await page.locator('.ch-more > summary').click();
       await page.locator('[data-workspace="friday-individual"]').click();
       assert((await page.locator('[data-friday-current]').innerText()).includes('20.11.2026'));assert.equal(await page.locator('[name=date]').inputValue(),'2026-11-20');
       const firstWeeks=['2026-11-20','2026-11-27','2026-12-04','2026-12-11','2026-12-18','2026-12-25','2027-01-01','2027-01-08','2027-01-15','2027-01-22','2027-01-29','2027-02-05'];
