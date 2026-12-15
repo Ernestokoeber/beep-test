@@ -14,8 +14,7 @@ const other = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
 await db.exec('CREATE TABLE organizations (id uuid PRIMARY KEY); CREATE TABLE schema_migrations(version TEXT PRIMARY KEY);');
 await db.query('INSERT INTO organizations VALUES ($1), ($2)', [org,other]);
 const migration = readFileSync('migrations/20261215_0001_drill_sketches.sql','utf8');
-await db.exec(migration);
-await db.exec(migration);
+// Exercise first-use provisioning on a fresh database before applying the migration.
 const api = async (method, sketch, body, role='coach', organization_id=org)=>{
   const res = {status(status){this.code=status;return this;},json(json){return {status:this.code,json};}};
   return drillSketch({method,query:{sketch},body},res,{role,organization_id},db);
@@ -93,6 +92,8 @@ try {
   await save.click();
   await links.nth(1).waitFor();
   assert.match(await links.nth(1).innerText(),/1 Skizze/);
+  await db.exec(migration);
+  await db.exec(migration);
   const {rows}=await db.query('SELECT id FROM drill_sketches');
   assert.equal(rows.length,2);
   assert.equal((await api('GET',rows[0].id,null,'viewer')).status,200);

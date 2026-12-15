@@ -2,6 +2,14 @@ import { createHash } from 'node:crypto';
 import { canWrite } from './auth.js';
 import { query, transaction } from './db.js';
 
+// Use the same additive initialization as personal training on a fresh installation.
+export const SKETCH_SCHEMA = `CREATE TABLE IF NOT EXISTS drill_sketches (
+  organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  id TEXT NOT NULL CHECK (id ~ '^[0-9a-f]{64}$'),
+  image BYTEA NOT NULL CHECK (octet_length(image) BETWEEN 1 AND 786432),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (organization_id, id)
+)`;
 const MAX_IMAGE = 768 * 1024;
 const MAX_TEAM = 128 * 1024 * 1024;
 
@@ -47,6 +55,11 @@ export async function drillSketch(req, res, auth, db = { query, transaction }) {
   if (!image) return res.status(400).json({error: 'Ungültiges oder zu großes Bild.'});
   const key = createHash('sha256').update(image).digest('hex');
   const stored = await db.transaction(async client => {
+    const exists = await client.query("SELECT to_regclass('drill_sketches') IS NOT NULL AS present");
+    if (!exists.rows[0].present) {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('courthub-schema-migrations'))");
+      await client.query(SKETCH_SCHEMA);
+    }
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['sketch:' + org]);
     const { rows } = await client.query(
       'SELECT sum(octet_length(image)) AS used, bool_or(id = $2) AS present FROM drill_sketches WHERE organization_id = $1',
