@@ -37,4 +37,10 @@ const downgrade=structuredClone(current.data);downgrade.games[0].liveStats.sessi
 assert.equal((await request({data:downgrade,expectedVersion:3})).code,409);
 race=true;assert.equal((await request({data:{games:[{id:'g'}]},expectedVersion:3})).code,409);race=false;
 assert.equal((await request({data:{games:[]},expectedVersion:3,confirmedGameDeletions:['g']})).code,200);
+current.data.trainings=[{id:'training',attendance:[{playerId:'p',status:'present'}]}];
+current.data.trainingReviews=[{id:'review'}];
+const oldClient={data:{games:[{id:'g'}],trainings:[]},expectedVersion:3};
+assert.equal((await request(oldClient)).code,409);
+assert.equal((await request({...oldClient,trainingMergeVersion:1})).code,200);
+assert.equal(filterWorkspaceForRole(current.data,'viewer').trainingReviews,undefined);
 console.log('Live API: auth, organization, schema, size, CAS race, legacy preservation and explicit deletion passed.');

@@ -984,20 +984,30 @@ BT.training = (function() {
       madeInput.value = entry.made;
       attInput.value = entry.attempted;
       refreshPct();
-      save();
+      recordScore();
       refreshSummary();
+    }
+
+    // Two scorers can independently enter the same number. Distinguish such
+    // entries from a retry of the same offline upload, even for equal totals.
+    let lastScore = [entry.made,entry.attempted].join('/');
+    function recordScore() {
+      const score = [entry.made,entry.attempted].join('/');
+      if (score !== lastScore) entry.scoreRevision = BT.util.uuid('score_');
+      lastScore = score;
+      save();
     }
 
     madeInput.addEventListener('input', () => {
       entry.made = parseInt(madeInput.value, 10) || 0;
       refreshPct();
-      save();
+      recordScore();
       refreshSummary();
     });
     attInput.addEventListener('input', () => {
       entry.attempted = parseInt(attInput.value, 10) || 0;
       refreshPct();
-      save();
+      recordScore();
       refreshSummary();
     });
     madeInput.addEventListener('blur', commit);
@@ -1247,6 +1257,10 @@ BT.training = (function() {
       if (!sprintRunning) return;
       const sec = (performance.now() - sprintStartTs) / 1000;
       const rounded = Math.round(sec * 100) / 100;
+      if (!entry.timeIds || entry.timeIds.length!==entry.times.length) {
+        entry.timeIds=entry.times.map((time,i)=>'legacy_'+i+'_'+time);
+      }
+      entry.timeIds.push(BT.util.uuid('sprint_'));
       entry.times.push(rounded);
       save();
       card.classList.add('flash');
@@ -1260,6 +1274,7 @@ BT.training = (function() {
         const idx = parseInt(btn.dataset.del, 10);
         if (isNaN(idx)) return;
         entry.times.splice(idx, 1);
+        entry.timeIds?.splice(idx,1);
         save();
         renderSprints();
       });
@@ -1340,6 +1355,7 @@ BT.training = (function() {
       const playerId = playerSelect.value;
       if (!playerId) { alert('Bitte zuerst einen Spieler wählen.'); return; }
       currentTraining.shotMap.push({
+          observationId: BT.util.uuid('shot_'),
         playerId,
         x: Math.round(local.x * 10) / 10,
         y: Math.round(local.y * 10) / 10,
@@ -1422,6 +1438,7 @@ BT.training = (function() {
       const x = Math.round((cx + Math.cos(angle) * dist) * 10) / 10;
       const y = Math.round((cy + Math.sin(angle) * dist) * 10) / 10;
       currentTraining.shotMap.push({
+        observationId: BT.util.uuid('shot_'),
         playerId,
         x, y,
         made: i < hits,

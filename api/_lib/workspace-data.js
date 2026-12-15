@@ -1,6 +1,7 @@
 export function filterWorkspaceForRole(data, role) {
   const copy = JSON.parse(JSON.stringify(data || {}));
   if (role === 'viewer') {
+    delete copy.trainingReviews;
     copy.tactics = Array.isArray(copy.tactics) ? copy.tactics.filter(tactic => tactic?.published === true) : [];
     if (copy.settings && typeof copy.settings === 'object') delete copy.settings.tacticsBoardDraft;
     delete copy.developmentFindings;

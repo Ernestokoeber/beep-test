@@ -384,6 +384,8 @@ BT.trainingLive = (() => {
 
   function save(timestamp = now()) {
     if (!authorized()) return;
+    clearTimeout(active.saveTimer);
+    active.saveTimer = 0;
     active.session.updatedAt = iso(timestamp);
     active.training.liveSession = copy(active.session);
     BT.storage.upsertTraining(active.training);
@@ -719,9 +721,9 @@ BT.trainingLive = (() => {
     });
     root.addEventListener('keydown', event => { if (event.key === 'Escape' && root.querySelector('[data-live="sheet"]').hidden) handleAction('close'); });
     active.persistOnHide = () => {
-      if (document.visibilityState === 'hidden') save();
+      if (document.visibilityState === 'hidden' && active?.saveTimer) save();
     };
-    active.persistOnPageHide = () => save();
+    active.persistOnPageHide = () => { if (active?.saveTimer) save(); };
     document.addEventListener('visibilitychange', active.persistOnHide);
     window.addEventListener('pagehide', active.persistOnPageHide);
   }
@@ -763,16 +765,15 @@ BT.trainingLive = (() => {
     renderStatic();
     if (session.status !== 'completed') BT.drillSketches?.prepare?.(root.querySelector('[data-live="sketches"]'),training.plan?.drills);
     active.interval = window.setInterval(tick, 250);
-    save();
+    if (!existing) save();
     if (!options.target) root.querySelector('[data-live-action="toggle"]')?.focus();
     return true;
   }
 
   function close() {
     if (!active) return;
-    clearTimeout(active.saveTimer);
+    if (active.saveTimer) save();
     clearInterval(active.interval);
-    save();
     const state = active;
     active = null;
     document.removeEventListener('visibilitychange', state.persistOnHide);
@@ -785,6 +786,7 @@ BT.trainingLive = (() => {
 
   return {
     open,
+    report:buildReport,
     hasAttendance,
     close,
     syncLauncher,

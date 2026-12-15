@@ -44,7 +44,7 @@ BT.sync = (function() {
       const cached = BT.storage.getCachedWorkspace
         ? await BT.storage.getCachedWorkspace(next)
         : JSON.parse(localStorage.getItem('courthub_team_cache:' + next) || '{"games":[]}');
-      await BT.storage.save(cached || { games: [] }, { fromSync: true, preserveTimestamp: true });
+      await BT.storage.save(cached || { games: [] }, { fromSync: true, preserveTimestamp: true, trainingBase:null });
       storeVersion(0);
     }
     localStorage.setItem(OWNER_KEY, next);
@@ -114,6 +114,7 @@ BT.sync = (function() {
     const copy = JSON.parse(JSON.stringify(data || {}));
     copy.settings = copy.settings || {};
     delete copy.settings.geminiApiKey;
+    delete copy._trainingBase;
     return copy;
   }
 
@@ -128,13 +129,70 @@ BT.sync = (function() {
     try { localStorage.setItem(VERSION_KEY, String(version)); } catch { /* Offline-Speicher blockiert. */ }
   }
 
+  function baseFor(data,nextVersion) {
+    if (!BT.trainingMerge || !user?.organization?.id) return null;
+    return {...BT.trainingMerge.part(data),team:user.organization.id,version:Number(nextVersion),trainingOnly:true};
+  }
+  function savedBase() {
+    const saved=BT.storage.trainingBase?.();
+    return saved && saved.team===user?.organization?.id ? saved : null;
+  }
+  function trainingPending() {
+    const m=BT.trainingMerge, saved=m && savedBase();
+    return !!saved && !m.equal(m.part(saved),m.part(BT.storage.load()));
+  }
+
+  // Both the reconnect GET and a racing PUT (409) use this exact path.
+  // Reread after asynchronous work so typing during a fetch is included.
+  async function integrateTraining(remote,epoch,bridge,conflict=false) {
+    const m=BT.trainingMerge;
+    const scope=liveScope(), server=remote.data;
+    const original=BT.storage.load();
+    // When only a training was edited here, its timestamp must not undo
+    // unrelated changes to the roster, schedule or games on another device.
+    const trainingOnly=savedBase()?.trainingOnly && trainingPending();
+    const useLocal=hasTeamData(original) && (!hasTeamData(server) || (!trainingOnly && timestamp(original)>timestamp(server)));
+    let target=useLocal ? original : server;
+    if (bridge) target=useLocal ? await bridge.mergeAccepted(original,server,scope) :
+      await bridge.beforeApply(server,scope);
+    if (!current(epoch) || (hasRemoteSnapshot && version>Number(remote.version))) return false;
+    const local=BT.storage.load();
+    const saved=savedBase();
+    // On the first update from a legacy client there may be no common
+    // ancestor. Keep both versions conservatively when the revisions differ.
+    const base=saved || (version>0 && version===Number(remote.version) && hasTeamData(local) ? server : {});
+    if (timestamp(local)>timestamp(original) && !saved?.trainingOnly) target={...local,games:target.games};
+    if (conflict && BT.developmentCore?.mergeDevelopmentWorkspace) {
+      const merged=BT.developmentCore.mergeDevelopmentWorkspace(local,server);
+      target={...target,developmentFindings:merged.developmentFindings,developmentImportReceipts:merged.developmentImportReceipts};
+    }
+    const merged=m.merge(base,local,server,target);
+    const dirty=!m.equal(m.part(merged),m.part(server));
+    const changed=!m.equal(m.part(merged),m.part(local)) || !useLocal && !m.equal(server,original);
+    if (dirty) merged.meta={...merged.meta,updatedAt:new Date().toISOString()};
+    if (changed || dirty || !saved || saved.version!==Number(remote.version) || conflict) {
+      const checkpoint=baseFor(server,remote.version);
+      if (checkpoint && useLocal) checkpoint.trainingOnly=false;
+      await BT.storage.save(merged,{fromSync:true,preserveTimestamp:true,trainingBase:checkpoint});
+    }
+    if (!current(epoch)) return false;
+    storeVersion(remote.version);
+    remoteDataTimestamp=timestamp(server);
+    hasRemoteSnapshot=true;
+    if (changed && !BT.games?.isLiveOpen?.()) window.dispatchEvent(new Event('hashchange'));
+    if ((merged.trainingReviews || []).some(r=>!r.resolved && !local.trainingReviews?.some(x=>x.id===r.id))) {
+      BT.util.toast('Abweichende Trainingseinträge gesichert. Bitte unter Konto & Synchronisierung prüfen.');
+    }
+    return dirty || useLocal || timestamp(local)>timestamp(original);
+  }
+
   async function applyRemote(data, nextVersion) {
     const epoch = sessionEpoch, scope = liveScope(), bridge = await liveBridge();
     const protectedData = bridge && user?.role !== 'viewer' ? await bridge.beforeApply(data, scope) : data;
     if (!current(epoch)) return;
     applying = true;
     try {
-      await BT.storage.save(protectedData, { fromSync: true, preserveTimestamp: true });
+      await BT.storage.save(protectedData, { fromSync: true, preserveTimestamp: true,trainingBase:baseFor(data,nextVersion) });
       storeVersion(nextVersion);
       remoteDataTimestamp = timestamp(data);
     } finally {
@@ -154,7 +212,7 @@ BT.sync = (function() {
       // Immer den aktuellsten lokalen Stand lesen. Ein älterer Snapshot darf
       // nach einer langsamen Serverantwort keine neuere Board-Bewegung ersetzen.
       let cleaned = cleanForSync(BT.storage.load());
-      const expectedVersion = version;
+      const expectedVersion = savedBase()?.version ?? version;
       try {
         const scope = liveScope(), bridge = await liveBridge();
         const prepared = bridge ? await bridge.beforeSend(cleaned, scope) : { data: cleaned, receipt: [] };
@@ -162,10 +220,16 @@ BT.sync = (function() {
         cleaned = prepared.data;
         const result = await BT.api.saveWorkspace(cleaned, expectedVersion);
         if (!current(epoch)) return;
-        if(bridge && result.data){
-          const accepted=await bridge.mergeAccepted(BT.storage.load(),result.data,scope);
+        if((bridge && result.data) || BT.trainingMerge){
+          const server=result.data || cleaned;
+          const accepted=bridge ? await bridge.mergeAccepted(BT.storage.load(),server,scope) : BT.storage.load();
           if(!current(epoch))return;
-          await BT.storage.save(accepted,{fromSync:true,preserveTimestamp:true});
+          if (BT.trainingMerge) {
+            const latest=BT.storage.load();
+            Object.assign(accepted,BT.trainingMerge.part(latest));
+            if (!BT.trainingMerge.equal(BT.trainingMerge.part(latest),BT.trainingMerge.part(cleaned))) pushRequested=true;
+          }
+          await BT.storage.save(accepted,{fromSync:true,preserveTimestamp:true,trainingBase:baseFor(server,result.version)});
         }
         if (bridge) await bridge.ack(prepared.receipt, scope);
         if (!current(epoch)) return;
@@ -181,6 +245,11 @@ BT.sync = (function() {
         if (error.status === 409 && error.data && error.data.conflict) {
           if (++conflicts >= 3) { setStatus('error', 'Wiederholter Datenkonflikt. Live-Aktionen bleiben lokal gesichert.'); return; }
           const remote = error.data.conflict;
+          if (BT.trainingMerge) {
+            await integrateTraining(remote,epoch,await liveBridge(),true);
+            if (!current(epoch)) return;
+            continue;
+          }
           const latestLocal = cleanForSync(BT.storage.load());
           const mergedDevelopment = BT.developmentCore?.mergeDevelopmentWorkspace
             ? BT.developmentCore.mergeDevelopmentWorkspace(latestLocal, remote.data)
@@ -281,9 +350,10 @@ BT.sync = (function() {
       setStatus('synced');
       return;
     }
-    const requestedVersion = hasRemoteSnapshot ? version : undefined;
+    const requestedVersion = hasRemoteSnapshot && (!BT.trainingMerge || savedBase()?.version===version) ? version : undefined;
     const requestedRole = user?.role;
     const remote = await BT.api.getWorkspace(requestedVersion, hasRemoteSnapshot ? requestedRole : undefined);
+    if (pushWorker) await pushWorker;
     if (!current(epoch)) return;
     lastCheckedAt = new Date().toISOString();
     // A concurrent PUT may already have accepted a newer local version.
@@ -294,24 +364,20 @@ BT.sync = (function() {
       if (!current(epoch)) return;
       const pending = bridge && await bridge.hasPending(liveScope());
       if (!current(epoch)) return;
-      if (user?.role !== 'viewer' && (timestamp(BT.storage.load()) > remoteDataTimestamp || pending)) { await push(); return; }
+      if (user?.role !== 'viewer' && (timestamp(BT.storage.load()) > remoteDataTimestamp || pending || trainingPending())) { await push(); return; }
       lastSyncAt = remote.updatedAt || new Date().toISOString();
       setStatus('synced');
       return;
     }
-    hasRemoteSnapshot = true;
-    remoteDataTimestamp = timestamp(remote.data);
     if (remote.role && remote.role !== user?.role) {
       user = { ...user, role: remote.role };
       await rememberIdentity();
       if (!current(epoch)) return;
       emit();
     }
-    let local = BT.storage.load();
-    storeVersion(remote.version);
-
     if (user?.role === 'viewer' || requestedRole === 'viewer') {
       await applyRemote(remote.data, remote.version);
+      hasRemoteSnapshot = true;
       if (!current(epoch)) return;
       lastSyncAt = remote.updatedAt || new Date().toISOString();
       setStatus('synced');
@@ -320,6 +386,20 @@ BT.sync = (function() {
 
     const bridge = await liveBridge();
     if(!current(epoch))return;
+    if (BT.trainingMerge) {
+      const needsUpload=await integrateTraining(remote,epoch,bridge);
+      if (!current(epoch)) return;
+      const pending=bridge && await bridge.hasPending(liveScope());
+      if (!current(epoch)) return;
+      if (needsUpload || pending || trainingPending()) { await push(); return; }
+      lastSyncAt=remote.updatedAt || new Date().toISOString();
+      setStatus('synced');
+      return;
+    }
+    hasRemoteSnapshot = true;
+    remoteDataTimestamp = timestamp(remote.data);
+    let local = BT.storage.load();
+    storeVersion(remote.version);
     if(bridge && timestamp(local)>=timestamp(remote.data)){
       local=await bridge.mergeAccepted(local,remote.data,liveScope());
       if(!current(epoch))return;
@@ -504,7 +584,14 @@ BT.sync = (function() {
     remote.data.games = (remote.data.games || []).filter(g => g.id !== id);
     const result = await BT.api.saveWorkspace(cleanForSync(remote.data), remote.version, [id]);
     if (!current(epoch)) return;
-    await applyRemote(remote.data, result.version);
+    if (BT.trainingMerge) {
+      const accepted={...remote,data:result.data || remote.data,version:result.version};
+      const latest=BT.storage.load();
+      const merged=BT.trainingMerge.merge(savedBase() || {},latest,accepted.data,accepted.data);
+      await BT.storage.save(merged,{fromSync:true,preserveTimestamp:true,trainingBase:baseFor(accepted.data,result.version)});
+      storeVersion(result.version);
+      if (trainingPending()) await push();
+    } else await applyRemote(remote.data, result.version);
   }
   return { init, login, register, logout, syncNow, queueSave, isApplying, getState, deleteLiveGame, offlineIdentityReady };
 })();

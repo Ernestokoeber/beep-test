@@ -34,6 +34,7 @@ BT.account = (function() {
   function update(root) {
     const state = BT.sync.getState();
     const guest = root.querySelector('[data-role="account-guest"]');
+    BT.trainingReview?.render(root.querySelector('[data-training-review]'));
     const session = root.querySelector('[data-role="account-session"]');
     const indicator = root.querySelector('[data-role="sync-indicator"]');
     root.querySelector('[data-role="sync-label"]').textContent = statusCopy(state);

@@ -58,6 +58,13 @@ BT.storage = (function() {
 
   function flush() { return lastWrite; }
 
+  // The comparison point and local edits must survive a restart together.
+  // The private envelope is stripped on read, including for exports and PUT.
+  function trainingBase() {
+    const raw = workspaceRaw ?? localStorage.getItem(KEY);
+    return raw ? JSON.parse(raw)._trainingBase : undefined;
+  }
+
   async function writePersistent(key, raw) {
     const database = await openDatabase();
     return new Promise((resolve, reject) => {
@@ -126,6 +133,7 @@ BT.storage = (function() {
       const raw = workspaceRaw ?? localStorage.getItem(KEY);
       if (!raw) return empty();
       const data = JSON.parse(raw);
+      delete data._trainingBase;
       if (!data.schemaVersion) return empty();
       data.players = data.players || [];
       data.sessions = data.sessions || [];
@@ -219,7 +227,10 @@ BT.storage = (function() {
     validatePlayerTnaNumbers(data.players);
     data.meta = data.meta || {};
     if (!config.preserveTimestamp) data.meta.updatedAt = new Date().toISOString();
-    const raw = JSON.stringify(data);
+    const base = Object.hasOwn(config,'trainingBase') ? config.trainingBase :
+      (BT.trainingMerge && trainingBase());
+    if (base && !config.fromSync && !config.trainingOnly) base.trainingOnly=false;
+    const raw = JSON.stringify({...data,_trainingBase:base || undefined});
     if (workspaceRaw !== null) return persist(raw, config);
     try {
       localStorage.setItem(KEY, raw);
@@ -404,7 +415,12 @@ BT.storage = (function() {
     return load().trainings.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   }
 
-  function getTraining(id) { return load().trainings.find(t => t.id === id); }
+  const opened = new WeakMap();
+  function getTraining(id) {
+    const training = load().trainings.find(t => t.id === id);
+    if (training && BT.trainingMerge) opened.set(training,JSON.stringify(training));
+    return training;
+  }
 
   function upsertTraining(training) {
     BT.trainingShots?.sync(training);
@@ -412,20 +428,30 @@ BT.storage = (function() {
     if (training.date) training.seasonId = BT.util.seasonForDate(training.date);
     if (training.id) {
       const i = data.trainings.findIndex(t => t.id === training.id);
-      if (i >= 0) { data.trainings[i] = training; }
+      const previous = opened.get(training);
+      if (previous && previous !== JSON.stringify(data.trainings[i])) {
+        // A form (or the live clock) may still hold a pre-sync object.
+        // Only replay its actual changes onto the newly applied snapshot.
+        const merged = BT.trainingMerge.one(JSON.parse(previous),training,data.trainings[i],data);
+        if (merged) {
+          if (i < 0) data.trainings.push(merged);
+          else data.trainings[i] = merged;
+        }
+      } else if (i >= 0) { data.trainings[i] = training; }
     } else {
       training.id = BT.util.uuid('tr_');
       training.createdAt = new Date().toISOString();
       data.trainings.push(training);
     }
-    save(data);
+    save(data,{trainingOnly:true});
+    if (BT.trainingMerge) opened.set(training,JSON.stringify(training));
     return training;
   }
 
   function deleteTraining(id) {
     const data = load();
     data.trainings = data.trainings.filter(t => t.id !== id);
-    save(data);
+    save(data,{trainingOnly:true});
   }
 
   function restoreTraining(training) {
@@ -433,7 +459,7 @@ BT.storage = (function() {
     const data = load();
     if (data.trainings.some(t => t.id === training.id)) return;
     data.trainings.push(training);
-    save(data);
+    save(data,{trainingOnly:true});
   }
 
   function getNotes() {
@@ -812,7 +838,7 @@ BT.storage = (function() {
   }
 
   return {
-    load, save, ready, flush, cacheWorkspace, getCachedWorkspace, withReadCache,
+    load, save, ready, flush, cacheWorkspace, getCachedWorkspace, withReadCache, trainingBase,
     getPlayers, getPlayer, upsertPlayer, setArchived, deletePlayer, attendanceForActivePlayers,
     getSessions, getSession, createSession, updateSession, deleteSession,
     getTrainings, getTraining, upsertTraining, deleteTraining, restoreTraining,

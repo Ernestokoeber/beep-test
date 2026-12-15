@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+
+const probe = createServer();
+await new Promise(r=>probe.listen(0,'127.0.0.1',r));
+const port = probe.address().port;
+await new Promise(r=>probe.close(r));
+const server = spawn(process.execPath,['scripts/static-server.mjs'],{env:{...process.env,PORT:String(port)},stdio:['ignore','pipe','pipe']});
+await new Promise((ok,fail)=>{server.stdout.once('data',ok);server.once('error',fail);});
+const base='http://127.0.0.1:'+port;
+const browser = await chromium.launch({headless:true});
+try {
+  let version=8, conflicts=0;
+  let workspace={schemaVersion:5,meta:{updatedAt:'2026-01-01T00:00:00Z'},players:[{id:'p',name:'Alex'},{id:'q',name:'Sam'}],games:[],
+    trainings:[{id:'train',date:'2027-01-03',attendance:[{playerId:'p',status:'present'},{playerId:'q',status:'present'}],
+      plan:{drills:[{id:'a',name:'Warmup',minutes:10},{id:'b',name:'Drill',minutes:5}]},freethrows:[],shots:[]}]};
+  const errors=[];
+  const url=base+'/#/training/train';
+  async function device(id) {
+    const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'allow'});
+    const user={id,role:'coach',displayName:id,organization:{id:'club',name:'Club'}};
+    const dev={online:true};
+    await context.route('**/api/**',async route=>{
+      const req=route.request(),u=new URL(req.url());
+      if (!dev.online) return route.abort('internetdisconnected');
+      if (u.pathname==='/api/auth/me') return route.fulfill({json:{user}});
+      if (u.pathname!=='/api/workspace') return route.fulfill({json:{members:[]}});
+      if (req.method()==='PUT') {
+        const {data,expectedVersion,trainingMergeVersion}=req.postDataJSON();
+        assert.equal(trainingMergeVersion,1);
+        assert(!('_trainingBase' in data));
+        if (expectedVersion!==version) {
+          conflicts++;
+          return route.fulfill({status:409,json:{error:'Version',conflict:{data:workspace,version}}});
+        }
+        workspace=data;
+        version++;
+      } else if (u.searchParams.get('knownVersion')===String(version)) {
+        return route.fulfill({json:{unchanged:true,version,role:'coach'}});
+      }
+      return route.fulfill({json:{data:workspace,version,role:'coach'}});
+    });
+    const page=await context.newPage();
+    page.setDefaultTimeout(15000);
+    page.on('pageerror',err=>errors.push(err.message));
+    await page.goto(base+'/manifest.webmanifest');
+    await page.evaluate(id=>localStorage.setItem('beeptest_auth_token',id),id);
+    await page.goto(url);
+    await page.locator('[data-training-page="overview"]').waitFor();
+    await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+    dev.page=page;
+    dev.setOnline=async active=>{dev.online=active;await context.setOffline(!active);};
+    dev.sync=()=>page.evaluate(async()=>{await BT.sync.syncNow();return BT.sync.getState().status;});
+    dev.read=()=>page.evaluate(()=>BT.storage.load());
+    return dev;
+  }
+  const a=await device('one'),b=await device('two');
+  await a.setOnline(false);
+  await a.page.goto(url+'/ft');
+  const hits=p=>p.locator('[data-role="freethrows"] [data-act="m+"]');
+  await hits(a.page).first().click();
+  await a.page.goto(url+'/live');
+  await a.page.locator('[data-live="note"]').fill('Hilfe am Korb');
+  await a.page.locator('[data-live-rating="worked"]').click();
+  await a.page.reload();
+  await a.page.locator('[data-live="note"]').waitFor();
+  assert.equal(await a.page.locator('[data-live="note"]').inputValue(),'Hilfe am Korb');
+  await b.page.goto(url+'/ft');
+  await hits(b.page).first().click();
+  await hits(b.page).nth(1).click();
+  await b.page.goto(url+'/attendance');
+  await b.page.locator('[data-role="late"]').last().check();
+  await b.sync();
+  console.log('Second device saved, reconnecting after offline reload');
+  await a.setOnline(true);
+  await a.page.waitForFunction(()=>BT.sync.getState().status==='synced',null,{timeout:45000});
+  const t=()=>workspace.trainings[0];
+  assert.equal(t().attendance[1].late,true);
+  assert.equal(t().liveSession.blocks[0].note,'Hilfe am Korb');
+  assert.equal(t().freethrows.find(x=>x.playerId==='q').made,1);
+  assert.equal(t().freethrows.find(x=>x.playerId==='p').made,1);
+  assert.equal(workspace.trainingReviews.length,1);
+  console.log('Merged attendance, FT, live notes and equal independent counts OK');
+  await a.page.goto(base+'/#/account');
+  const reviews=a.page.locator('[data-training-review]');
+  await reviews.getByRole('button',{name:/Getrennte Serien addieren/}).click();
+  await a.sync();
+  assert.equal(t().freethrows.find(x=>x.playerId==='p').made,2);
+  assert.equal(workspace.trainingReviews[0].resolved.action,'sum');
+  await b.sync();
+  assert.equal((await b.read()).trainingReviews.length,1);
+  assert.equal((await b.read()).trainings[0].freethrows.find(x=>x.playerId==='p').made,2);
+  console.log('Review choice, replay and second-device convergence OK');
+  // Force a version change in between the last GET and the next PUT.
+  await b.page.evaluate(()=>{
+    const t=BT.storage.getTraining('train'); t.attendance[1].note='Bleibt länger'; BT.storage.upsertTraining(t);
+  });
+  const old=version;
+  workspace.trainings[0].attendance[0].note='Passtechnik'; version++;
+  workspace.players[0].name='Alex II';
+  workspace.meta.updatedAt='2020-01-01T00:00:00Z';
+  await b.page.waitForFunction(v=>BT.sync.getState().version>=v+2,old);
+  assert(conflicts>0);
+  assert.equal(workspace.players[0].name,'Alex II');
+  assert.equal(t().attendance[0].note,'Passtechnik');
+  assert.equal(t().attendance[1].note,'Bleibt länger');
+  await a.sync();
+  assert.equal((await a.read()).trainings[0].attendance[1].note,'Bleibt länger');
+  assert.deepEqual(errors,[]);
+  console.log('Racing PUT with clock skew, no duplicate counters and no browser errors OK');
+} finally {await browser.close();server.kill();}

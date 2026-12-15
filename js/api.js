@@ -102,7 +102,7 @@ BT.api = (function() {
       method: 'PATCH', body: { userId, role }
     }),
     saveWorkspace: (data, expectedVersion, confirmedGameDeletions = []) => request('/workspace', {
-      method: 'PUT', body: { data, expectedVersion, confirmedGameDeletions }
+      method: 'PUT', body: { data, expectedVersion, confirmedGameDeletions, trainingMergeVersion: BT.trainingMerge ? 1 : undefined }
     }),
     ai: (action, payload) => request('/ai/gemini', {
       method: 'POST',

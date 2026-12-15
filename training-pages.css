@@ -132,3 +132,10 @@ dialog.ds-dialog::backdrop {background:rgba(3,19,25,.86)}
 .ds-offline[data-state="incomplete"] {background:#fff1d2;color:#653c02}
 .ds-offline .btn[hidden] {display:none!important}
 .ds-offline button.btn {background:white;color:inherit;border:1px solid currentColor;min-height:44px}
+[data-training-review] {margin-block:1rem;overflow-wrap:anywhere;min-width:0}
+[data-training-review] article {padding:1rem;margin-block:.6rem;border:1px solid var(--border,#91ae9e);border-radius:14px}
+[data-training-review] small {display:block;margin-top:.7rem;opacity:.82}
+[data-training-review] .tr-value {white-space:pre-wrap;max-height:14rem;overflow:auto;line-height:1.45}
+[data-training-review] .form-actions {display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.75rem}
+[data-training-review] button.btn {white-space:normal;min-height:44px;max-width:100%}
+[data-training-review] summary {padding-block:.8rem;cursor:pointer}

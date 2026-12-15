@@ -67,6 +67,7 @@ BT.trainingPages = (() => {
   }
   function renderList(target) {
     const root = shell(target, 'list', 'Dein Training', 'Planen. Gemeinsam besser werden.');
+    BT.trainingReview?.notice(root);
     root.insertAdjacentHTML('beforeend', `${writable()?'<a class="btn primary tp-create" href="#/training/new">+ Training planen</a>':''}<div class="tp-friday" data-role="friday-station-suggestion"></div>
       <label class="tp-search">Training suchen<input type="search" data-training-search placeholder="Schwerpunkt oder Datum" autocomplete="off"></label>
       <div class="tp-filter" role="group" aria-label="Trainings filtern"><button type="button" data-filter="upcoming">Anstehend</button><button type="button" data-filter="completed">Abgeschlossen</button></div>
@@ -124,6 +125,7 @@ BT.trainingPages = (() => {
   function overview(target,t) {
     const drills = t.plan?.drills || []; const count = (BT.staff?.playerAttendance(t) || t.attendance || []).filter(a=>a.status==='present').length;
     const root = shell(target,'overview',t.note || 'Teamtraining',BT.util.formatDate(t.date) + (t.startTime ? ' · '+t.startTime+' Uhr' : ''));
+    BT.trainingReview?.notice(root,t.id);
     root.insertAdjacentHTML('beforeend',`<div class="tp-session-hero"><span class="tp-status">${finished(t) ? 'Abgeschlossen' : t.liveSession ? 'Durchführung gespeichert' : drills.length ? 'Bereit für die Halle' : 'Deine nächste Einheit'}</span><p>${esc(t.plan?.summary || 'Ein klarer Ablauf für dich und dein Team.')}</p><dl class="tp-facts"><div><dt>Geplant</dt><dd>${drills.reduce((n,d)=>n+minutes(d),0)} <small>Min.</small></dd></div><div><dt>Übungen</dt><dd>${drills.length}</dd></div><div><dt>Anwesend</dt><dd>${count}</dd></div></dl><a class="btn primary" href="${url(t.id,drills.length ? 'live' : 'plan')}">${drills.length ? finished(t) ? 'Durchführung ansehen' : t.liveSession ? 'Durchführung fortsetzen' : 'Training durchführen' : 'Trainingsplan erstellen'} <span aria-hidden="true">→</span></a></div>
       <nav class="tp-links" aria-label="Dieses Training">${link('#/briefing?training='+encodeURIComponent(t.id),'Trainerbriefing','Coaching-Fokus und offene Punkte')}${link(url(t.id,'plan'),'Trainingsplan',drills.length ? 'Ablauf und Übungen bearbeiten' : 'Schwerpunkt setzen und Übungen hinzufügen')}${link(url(t.id,'attendance'),'Anwesenheit','Wer ist heute dabei?')}${link(url(t.id,'records'),'Erfassung & Werkzeuge','Würfe, Fitness, Notizen und Uhren')}${t.stationTraining ? link(url(t.id,'load'),'Stationen & Belastung','Individuelle Aufgaben für dein Team') : ''}${link(url(t.id,'analysis'),'Auswertung','Ergebnisse dieser Einheit')}${link(url(t.id,'event'),'Termin & Verwaltung','Trainerteam, Vorlagen, Export und Abschluss')}</nav>`);
     BT.drillSketches?.prepare?.(root.querySelector('.tp-session-hero'),drills);

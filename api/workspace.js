@@ -70,6 +70,16 @@ export default async function handler(req, res) {
       error: 'Teamdaten wurden zwischenzeitlich verändert.',
       conflict: { data: current.data, version: Number(current.version), updatedAt: current.updated_at }
     });
+    // Older builds can fetch a fresh version and then replace its trainings
+    // with an older offline snapshot. Keep unrelated legacy writes working.
+    if (req.body.trainingMergeVersion !== 1 && (current.data?.trainings?.length || current.data?.trainingReviews?.length)) {
+      const previous = current.data;
+      if (JSON.stringify(previous.trainings || []) !== JSON.stringify(data.trainings || []) ||
+          JSON.stringify(previous.trainingReviews || []) !== JSON.stringify(data.trainingReviews || [])) {
+        return res.status(409).json({error:'Bitte CourtHub aktualisieren. Die Trainingsdaten auf dem Server sind geschützt.'});
+      }
+    }
+    delete data._trainingBase;
     let protectedData;
     try { protectedData = protectWorkspace(data, current.data, confirmedGameDeletions); }
     catch (error) { return res.status(['collision','sequence','deletion'].includes(error.code) ? 409 : 400).json({ error: error.message }); }
