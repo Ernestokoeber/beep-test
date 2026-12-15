@@ -127,3 +127,8 @@ dialog.ds-dialog::backdrop {background:rgba(3,19,25,.86)}
 
 .training-page .training-live :is(.training-live-card h3, .training-live-current > h2, .ds-panel) {color:var(--tl-ink)}
 .ds-panel .ds-preview:focus-visible {outline:3px solid #e87717; outline-offset:2px}
+.ds-offline {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem;margin:.5rem 0;padding:.65rem .8rem;border-radius:12px;background:#edf3f7;color:#213e55;font-size:.88rem;font-weight:600;line-height:1.45}
+.ds-offline[data-state="ready"] {background:#ddf6e8;color:#105438}
+.ds-offline[data-state="incomplete"] {background:#fff1d2;color:#653c02}
+.ds-offline .btn[hidden] {display:none!important}
+.ds-offline button.btn {background:white;color:inherit;border:1px solid currentColor;min-height:44px}

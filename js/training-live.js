@@ -761,6 +761,7 @@ BT.trainingLive = (() => {
     (options.target || document.body).appendChild(root);
     if (!options.target) document.documentElement.classList.add('training-live-open');
     renderStatic();
+    if (session.status !== 'completed') BT.drillSketches?.prepare?.(root.querySelector('[data-live="sketches"]'),training.plan?.drills);
     active.interval = window.setInterval(tick, 250);
     save();
     if (!options.target) root.querySelector('[data-live-action="toggle"]')?.focus();

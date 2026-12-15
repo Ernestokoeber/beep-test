@@ -19,6 +19,18 @@ BT.sync = (function() {
     const team = account?.organization?.id;
     return account?.role === 'player' && team ? `player:${account.id}:${team}` : team;
   }
+  // A saved image alone is not enough for a cold start in the hall.
+  async function offlineIdentityReady() {
+    try {
+      const epoch = sessionEpoch;
+      const fingerprint = await tokenFingerprint(sessionToken);
+      const saved = JSON.parse(localStorage.getItem(IDENTITY_KEY) || 'null');
+      return !!fingerprint && current(epoch) && !!user && saved?.fingerprint === fingerprint &&
+        saved.user?.id === user.id && saved.user?.role === user.role &&
+        saved.user?.organization?.id === user.organization?.id &&
+        localStorage.getItem(OWNER_KEY) === workspaceOwner(user);
+    } catch { return false; }
+  }
   async function activateTeam(nextUser) {
     const next = workspaceOwner(nextUser);
     if (!next) return;
@@ -409,6 +421,7 @@ BT.sync = (function() {
     try { localStorage.removeItem(VERSION_KEY); } catch { /* Offline-Speicher blockiert. */ }
     BT.individualTraining?.clearLocalData?.();
     BT.personalTraining?.clearLocalData?.();
+    BT.drillSketches?.clearLocalData?.();
     user = null;
     cachedIdentity = false;
     version = 0;
@@ -493,5 +506,5 @@ BT.sync = (function() {
     if (!current(epoch)) return;
     await applyRemote(remote.data, result.version);
   }
-  return { init, login, register, logout, syncNow, queueSave, isApplying, getState, deleteLiveGame };
+  return { init, login, register, logout, syncNow, queueSave, isApplying, getState, deleteLiveGame, offlineIdentityReady };
 })();

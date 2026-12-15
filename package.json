@@ -22,7 +22,7 @@
     "dev": "vercel dev",
     "test:navigation": "npm run test:catalog && node scripts/library-pages-smoke.mjs && node scripts/library-persistence-smoke.mjs && node scripts/navigation-smoke.mjs && node scripts/player-pages-smoke.mjs && node scripts/training-pages-smoke.mjs && node scripts/home-smoke.mjs && node scripts/briefing-pages-smoke.mjs && node scripts/insights-smoke.mjs && node scripts/insights-ui-smoke.mjs && node scripts/calendar-smoke.mjs && node scripts/calendar-ui-smoke.mjs && npm run test:scouting",
     "test:navigation:browser": "node scripts/navigation-browser.mjs",
-    "test:training:browser": "node scripts/training-pages-browser.mjs",
+    "test:training:browser": "node scripts/training-pages-browser.mjs && node scripts/drill-sketches-offline-browser.mjs",
     "test:tactics:browser": "node scripts/tactics-pages-browser.mjs",
     "test:games:browser": "node scripts/game-pages-browser.mjs",
     "test:home:browser": "node scripts/court-browser.mjs && node scripts/home-browser.mjs",
