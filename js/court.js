@@ -58,7 +58,6 @@ BT.court = (() => {
   function chrome(hash) {
     const bar = document.querySelector('.topbar-head');
     if (!bar.querySelector('.ch-tabs')) {
-      bar.querySelector('.brand').insertAdjacentHTML('beforeend', `<span class="ch-mark">${icon('ball')}CourtHub</span>`);
       bar.querySelector('.brand').insertAdjacentHTML('afterend',
         `<nav class="ch-tabs" aria-label="Hauptbereiche">${switcher()}</nav>`);
       bar.querySelector('.manage-link').insertAdjacentHTML('beforeend','<span class="ch-initials"></span>');

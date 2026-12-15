@@ -39,6 +39,13 @@ try {
       await page.clock.setFixedTime(new Date('2026-12-15T17:00:00+01:00'));
       await page.goto(host+'/#/dashboard');
       await page.locator('.ch-week').waitFor();
+      const brand = page.locator('.topbar .brand');
+      const logo = brand.getByRole('img',{name:'TSV Lindau Basketball',exact:true});
+      await logo.waitFor();
+      await logo.evaluate(img=>img.decode());
+      assert.equal(await logo.getAttribute('src'),'assets/TSVLogotransparent.png');
+      assert.equal(await brand.getAttribute('href'),'#/dashboard');
+      assert.equal((await brand.innerText()).trim(),'');
       await capture('empty');
       assert.equal(await page.locator('[data-court-tab]:visible').count(),3);
       assert.equal(await page.locator('.ch-login:visible').getAttribute('href'),'#/account');

@@ -6,7 +6,7 @@
   font-display: swap;
   src: url('fonts/inter-latin.woff2') format('woff2');
 }
-html:not(.ch-mode) :is(.ch-login,.ch-tabs,.ch-mark,.ch-club,.ch-initials,[data-court-tab]) { display:none !important; }
+html:not(.ch-mode) :is(.ch-login,.ch-tabs,.ch-club,.ch-initials,[data-court-tab]) { display:none !important; }
 html.ch-mode:root {
   color-scheme:dark;
   --bg:#001c12; --surface:#072a1d; --surface-2:#103727; --text:#f7fbf9; --muted:#bad2c6;
@@ -28,15 +28,15 @@ html.ch-mode .topbar-head {
 }
 html.ch-mode .topbar-head:has(.page-back:not([hidden])) {grid-template-columns:1fr auto 1fr;}
 html.ch-mode .topbar-head:has(.page-back:not([hidden])) .brand,
-.ch-mode .topbar :is(.brand-copy,.brand-mark,.install-btn,.theme-toggle,.settings-btn,.hamburger),
+.ch-mode .topbar :is(.brand-copy,.install-btn,.theme-toggle,.settings-btn,.hamburger),
 .ch-mode .topbar #app-navigation:not(.open),
 .ch-mode .topbar .manage-link:has(.ch-initials:not(:empty)) svg,
 .ch-mode .mobile-dock > :not([data-court-tab]) {display:none !important;}
 html.ch-mode .topbar-head .page-back {justify-self:start;min-width:0;}
 html.ch-mode .topbar .brand {display:flex; width:fit-content; padding:0; margin:0; color:var(--text); background:none; border:none;}
-.ch-mark {display:flex; gap:.3em; align-items:center; font-size:clamp(26px,2.7vw,42px); font-weight:790; letter-spacing:-.04em;}
+html.ch-mode .topbar .brand-mark {display:flex; width:auto; height:clamp(52px,4.6vw,72px); min-width:44px;}
+html.ch-mode .topbar .brand-logo {width:auto; height:100%; border-radius:0; object-fit:contain;}
 .ch-icon {display:inline-block; width:1.28em; height:1.28em; flex:none; fill:none; stroke:currentColor; stroke-width:1.85; stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;}
-.ch-mark .ch-icon {stroke-width:1.35;}
 html.ch-mode .topbar nav.ch-tabs {
   all:unset;display:flex;gap:clamp(26px,4.7vw,74px);justify-content:center;align-self:stretch;
 }
@@ -250,7 +250,6 @@ html.ch-mode .ch-page h3 {margin:0;font-size:1.8em;line-height:1.16;font-weight:
   html.ch-mode:root {--ch-pad:14px;}
   html.ch-mode .topbar .topbar-actions {gap:8px;}
   .ch-mode .topbar .ch-login {font-size:13px;}
-  .ch-mark {font-size:22px;}
   .ch-page .ch-week-shift {font-size:.87em;}
   .ch-page .ch-week-shift button {min-width:35px;width:35px;}
   .ch-page .ch-week-shift [data-today] {padding-inline:7px;}
