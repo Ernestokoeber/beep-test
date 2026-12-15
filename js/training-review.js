@@ -103,5 +103,9 @@ BT.trainingReview = (() => {
     }
     if (rows.length>count) root.append(history);
   }
-  return {notice,render};
+  function describeOpen(row,data) {
+    const hit=merge.locate(data,row);
+    return {title:describe(row,data),current:display(hit?.value),alternate:display(row.alternate)};
+  }
+  return {notice,render,describeOpen};
 })();

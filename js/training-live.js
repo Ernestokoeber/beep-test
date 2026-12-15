@@ -319,6 +319,18 @@ BT.trainingLive = (() => {
         <strong data-live="total-time">00:00</strong>
         <span data-live="presence">0 Spieler</span>
       </div>
+      <button type="button" class="tl-sync" data-live-action="sync-info" aria-haspopup="dialog">
+        <span data-live="sync-state" aria-live="polite"></span>
+        <span data-live="sync-conflicts" aria-live="polite"></span>
+        <span aria-hidden="true">›</span>
+      </button>
+      <dialog class="tl-sync-info" aria-label="Abgleich dieses Trainings">
+        <div class="tl-sync-head"><strong>Abgleich dieses Trainings</strong><button type="button" data-live-action="sync-close">Schließen</button></div>
+        <p data-live="sync-detail"></p>
+        <div data-live="sync-list"></div>
+        <a href="#/account" data-live="sync-link" hidden>In Konto &amp; Synchronisierung prüfen →</a>
+        <button type="button" data-live-action="sync-retry" hidden>Jetzt abgleichen</button>
+      </dialog>
       <div class="training-live-progress" data-live="progress" aria-label="Trainingsfortschritt"></div>
       <main class="training-live-main">
         <section class="training-live-current" data-live="current-view">
@@ -382,20 +394,113 @@ BT.trainingLive = (() => {
     return root;
   }
 
+  function syncLabel(state,confirmed,local) {
+    if (local==='error') return ['error','Speichern fehlgeschlagen','Die letzte Eingabe ist nicht sicher gespeichert. Bitte diese Ansicht offen lassen und erneut speichern.'];
+    if (local==='writing') return ['writing','Speichere …','Die Eingabe wird auf diesem Gerät gespeichert.'];
+    if (!state.user) return ['guest','Nur auf diesem Gerät','Im Gastmodus findet kein Abgleich mit dem Team statt.'];
+    if (navigator.onLine===false || state.status==='offline' || state.identitySource==='cache') {
+      return ['offline',confirmed?'Offline · abgeglichen':'Offline · lokal gespeichert',
+        confirmed?'Das Training entspricht dem letzten bestätigten Stand. Andere Geräte können inzwischen Änderungen vorgenommen haben.':
+          'Der Abgleich steht noch aus. Sobald die Verbindung zurück ist, CourtHub geöffnet lassen oder erneut öffnen.'];
+    }
+    if (state.status==='error') return ['error','Abgleich gestört',state.lastError || 'Bitte die Verbindung prüfen und den Abgleich wiederholen.'];
+    if (state.status==='syncing') return ['sending','Abgleich läuft …','CourtHub prüft den Teamstand und überträgt ausstehende Änderungen.'];
+    if (!confirmed) return ['waiting','Abgleich ausstehend','Auf diesem Gerät gespeichert. Die Bestätigung vom Server steht noch aus.'];
+    return ['synced','Synchronisiert','Der Server hat den aktuellen Stand dieser Einheit bestätigt.'];
+  }
+
+  function refreshSync() {
+    if (!active) return;
+    const {root,training}=active;
+    const dialog=root.querySelector('.tl-sync-info');
+    const bar=root.querySelector('.tl-sync');
+    const text=(key,value)=>{
+      const el=root.querySelector('[data-live="'+key+'"]');
+      if (el.textContent!==value) el.textContent=value;
+    };
+    if (!authorized()) {
+      if (dialog.open) dialog.close();
+      root.querySelector('[data-live="sync-list"]').replaceChildren();
+      bar.disabled=true;
+      bar.dataset.state='error';
+      text('sync-state','Anmeldung prüfen');
+      text('sync-conflicts','');
+      return;
+    }
+    let info;
+    try { info=BT.sync?.trainingStatus?.(training.id); }
+    catch { info={state:{},open:[],unavailable:true}; }
+    const {state,confirmed,open,data,unavailable}=info || {state:{},open:[]};
+    const [kind,label,detail]=unavailable ? ['error','Status unbekannt','Der lokale Datenstand konnte nicht gelesen werden.'] :
+      syncLabel(state,confirmed,active.saveTimer?'writing':active.localWrite);
+    bar.dataset.state=kind;
+    bar.dataset.conflict=String(open.length>0);
+    text('sync-state',label);
+    text('sync-conflicts',open.length===1?'1 offener Konflikt':open.length?open.length+' offene Konflikte':
+      unavailable || !state.user?'':kind==='offline'?'Keine bekannten Konflikte':'Keine offenen Konflikte');
+    if (!dialog.open) return;
+    text('sync-detail',detail);
+    const list=root.querySelector('[data-live="sync-list"]');
+    list.replaceChildren();
+    for (const row of open) {
+      const {title,current,alternate}=BT.trainingReview.describeOpen(row,data);
+      const item=document.createElement('article');
+      const heading=document.createElement('strong');
+      heading.textContent=title;
+      item.append(heading);
+      for (const [name,value] of [['Im Training',current],['Andere Angabe',alternate]]) {
+        const caption=document.createElement('small'), content=document.createElement('div');
+        caption.textContent=name; content.textContent=value;
+        item.append(caption,content);
+      }
+      list.append(item);
+    }
+    root.querySelector('[data-live="sync-link"]').hidden=!open.length;
+    const retry=root.querySelector('[data-live-action="sync-retry"]');
+    retry.textContent=active.localWrite==='error'?'Erneut speichern':'Jetzt abgleichen';
+    retry.hidden=active.localWrite!=='error' && (!state.user || !navigator.onLine || kind==='synced' || kind==='writing');
+    retry.disabled=kind==='sending' || !!active.retrying;
+  }
+
+  async function retrySync() {
+    const view=active;
+    if (!view || view.retrying || !authorized()) return;
+    if (view.localWrite==='error') { save(); return; }
+    view.retrying=true;
+    refreshSync();
+    try { await BT.sync.syncNow(); }
+    catch { if (active===view) BT.util.toast('Abgleich fehlgeschlagen. Bitte Verbindung prüfen.'); }
+    finally { view.retrying=false; if (active===view) refreshSync(); }
+  }
+
   function save(timestamp = now()) {
     if (!authorized()) return;
     clearTimeout(active.saveTimer);
     active.saveTimer = 0;
     active.session.updatedAt = iso(timestamp);
     active.training.liveSession = copy(active.session);
-    BT.storage.upsertTraining(active.training);
-    syncLauncher(active.training);
+    const view=active, write=++view.write;
+    view.localWrite='writing';
+    const finish=outcome=>{
+      if (view===active && write===view.write) { view.localWrite=outcome; refreshSync(); }
+    };
+    try {
+      BT.storage.upsertTraining(view.training);
+      syncLauncher(view.training);
+      refreshSync();
+      Promise.resolve(BT.storage.flush?.()).then(()=>finish('saved'),()=>finish('error'));
+    } catch (error) {
+      finish('error');
+      BT.util.toast('Speichern fehlgeschlagen. Bitte den Status unter der Uhr öffnen.');
+    }
   }
 
   function scheduleSave() {
     if (!active) return;
+    const first=!active.saveTimer;
     clearTimeout(active.saveTimer);
     active.saveTimer = setTimeout(() => save(), 300);
+    if (first) refreshSync();
   }
 
   function syncLauncher(training) {
@@ -441,6 +546,9 @@ BT.trainingLive = (() => {
 
   function handleAction(action) {
     if (!active) return;
+    if (action==='sync-info') { active.root.querySelector('.tl-sync-info').showModal();refreshSync();return; }
+    if (action==='sync-close') { active.root.querySelector('.tl-sync-info').close();return; }
+    if (action==='sync-retry') { retrySync();return; }
     const session = active.session;
     const current = activeBlock(session);
     if (action === 'close') { if (active.onBack) active.onBack(); else close(); return; }
@@ -719,7 +827,11 @@ BT.trainingLive = (() => {
       block.note = event.target.value.slice(0, 1200);
       scheduleSave();
     });
-    root.addEventListener('keydown', event => { if (event.key === 'Escape' && root.querySelector('[data-live="sheet"]').hidden) handleAction('close'); });
+    root.addEventListener('keydown', event => {
+      if (event.key==='Escape' && !root.querySelector('.tl-sync-info').open && root.querySelector('[data-live="sheet"]').hidden) handleAction('close');
+    });
+    active.updateSync=()=>refreshSync();
+    for (const event of ['bt-sync-change','online','offline','storage']) window.addEventListener(event,active.updateSync);
     active.persistOnHide = () => {
       if (document.visibilityState === 'hidden' && active?.saveTimer) save();
     };
@@ -754,18 +866,31 @@ BT.trainingLive = (() => {
       previous.textContent = '←'; previous.setAttribute('aria-label', 'Vorherige Übung');
     }
     active = {
-      identity: identity(),
+      identity: identity(),write:0,
       training, session, root, interval: 0, saveTimer: 0, signaled: new Set(), tactic: null,
       previousFocus: document.activeElement, persistOnHide: null, persistOnPageHide: null,
       pageMode: !!options.target, onBack: options.onBack
     };
     bind();
     (options.target || document.body).appendChild(root);
+    const header=options.target && document.querySelector('.topbar');
+    if (header) {
+      const positionBar=()=>{
+        const height=['sticky','fixed'].includes(getComputedStyle(header).position) ? header.offsetHeight : 0;
+        root.style.setProperty('--tl-topbar',height+'px');
+      };
+      positionBar();
+      if (window.ResizeObserver) {
+        active.headerObserver=new ResizeObserver(positionBar);
+        active.headerObserver.observe(header);
+      }
+    }
     if (!options.target) document.documentElement.classList.add('training-live-open');
     renderStatic();
     if (session.status !== 'completed') BT.drillSketches?.prepare?.(root.querySelector('[data-live="sketches"]'),training.plan?.drills);
     active.interval = window.setInterval(tick, 250);
     if (!existing) save();
+    else refreshSync();
     if (!options.target) root.querySelector('[data-live-action="toggle"]')?.focus();
     return true;
   }
@@ -776,6 +901,8 @@ BT.trainingLive = (() => {
     clearInterval(active.interval);
     const state = active;
     active = null;
+    state.headerObserver?.disconnect();
+    for (const event of ['bt-sync-change','online','offline','storage']) window.removeEventListener(event,state.updateSync);
     document.removeEventListener('visibilitychange', state.persistOnHide);
     window.removeEventListener('pagehide', state.persistOnPageHide);
     state.root.remove();

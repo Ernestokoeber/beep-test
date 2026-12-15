@@ -142,6 +142,22 @@ BT.sync = (function() {
     return !!saved && !m.equal(m.part(saved),m.part(BT.storage.load()));
   }
 
+  // A workspace poll can finish while a newer local edit still awaits its PUT.
+  // Compare this training and its decisions with the acknowledged snapshot.
+  function trainingStatus(id) {
+    const state=getState();
+    if (!state.user || !['admin','coach','assistant'].includes(state.user.role))
+      return {state,confirmed:false,open:[]};
+    const data=BT.storage.load(), base=savedBase();
+    const select=source=>({
+      training:source?.trainings?.find(t=>t.id===id),
+      reviews:(source?.trainingReviews || []).filter(r=>r.trainingId===id)
+    });
+    const local=select(data);
+    const confirmed=!!(base && local.training && BT.trainingMerge?.equal(local,select(base)));
+    return {state,confirmed,open:local.reviews.filter(r=>!r.resolved),data};
+  }
+
   // Both the reconnect GET and a racing PUT (409) use this exact path.
   // Reread after asynchronous work so typing during a fetch is included.
   async function integrateTraining(remote,epoch,bridge,conflict=false) {
@@ -515,7 +531,12 @@ BT.sync = (function() {
     if (cachedIdentity) return init();
     clearTimeout(timer);
     timer = null;
-    await reconcile();
+    const epoch=sessionEpoch;
+    try { await reconcile(); }
+    catch (error) {
+      if (current(epoch)) setStatus(error.status===0?'offline':'error',error.message);
+      throw error;
+    }
   }
 
   async function init() {
@@ -593,5 +614,5 @@ BT.sync = (function() {
       if (trainingPending()) await push();
     } else await applyRemote(remote.data, result.version);
   }
-  return { init, login, register, logout, syncNow, queueSave, isApplying, getState, deleteLiveGame, offlineIdentityReady };
+  return { init, login, register, logout, syncNow, queueSave, isApplying, getState, deleteLiveGame, offlineIdentityReady, trainingStatus };
 })();
