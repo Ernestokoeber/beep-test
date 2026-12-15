@@ -327,8 +327,9 @@ BT.trainingLive = (() => {
       <dialog class="tl-sync-info" aria-label="Abgleich dieses Trainings">
         <div class="tl-sync-head"><strong>Abgleich dieses Trainings</strong><button type="button" data-live-action="sync-close">Schließen</button></div>
         <p data-live="sync-detail"></p>
+        <p data-live="sync-result" role="status"></p>
         <div data-live="sync-list"></div>
-        <a href="#/account" data-live="sync-link" hidden>In Konto &amp; Synchronisierung prüfen →</a>
+        <p data-live="sync-clear" hidden>Keine offenen Konflikte in diesem Training.</p>
         <button type="button" data-live-action="sync-retry" hidden>Jetzt abgleichen</button>
       </dialog>
       <div class="training-live-progress" data-live="progress" aria-label="Trainingsfortschritt"></div>
@@ -441,30 +442,47 @@ BT.trainingLive = (() => {
     if (!dialog.open) return;
     text('sync-detail',detail);
     const list=root.querySelector('[data-live="sync-list"]');
-    list.replaceChildren();
-    for (const row of open) {
-      const {title,current,alternate}=BT.trainingReview.describeOpen(row,data);
-      const item=document.createElement('article');
-      const heading=document.createElement('strong');
-      heading.textContent=title;
-      item.append(heading);
-      for (const [name,value] of [['Im Training',current],['Andere Angabe',alternate]]) {
-        const caption=document.createElement('small'), content=document.createElement('div');
-        caption.textContent=name; content.textContent=value;
-        item.append(caption,content);
+    const view=active;
+    const closeButton=dialog.querySelector('[data-live-action="sync-close"]');
+    root.querySelector('[data-live="sync-clear"]').hidden=!!open.length || !data || !!view.resolving;
+    BT.trainingReview?.render(list,{
+      trainingId:training.id,data,
+      valid:()=>active===view && authorized() && dialog.open,
+      ready:()=>!view.saveTimer && view.localWrite!=='error' && view.localWrite!=='writing',
+      message:value=>text('sync-result',value),
+      busy:pending=>{
+        view.resolving=pending;
+        closeButton.disabled=pending;
+        if (pending) text('sync-result','Entscheidung wird gespeichert …');
+        else if (active===view && dialog.open) {
+          refreshSync();
+          dialog.scrollTop=0;
+          closeButton.focus({preventScroll:true});
+        }
+      },
+      saved:changedClock=>{
+        // Start the next live edit from the committed snapshot, including its
+        // storage merge baseline. Never restart a running timer on review.
+        const latest=BT.storage.getTraining(training.id);
+        if (latest?.liveSession?.blocks?.length) {
+          view.training=latest;
+          view.session=copy(latest.liveSession);
+          if (changedClock) view.signaled.clear();
+          syncLauncher(latest);
+          renderStatic();
+        }
+        text('sync-result','Entscheidung auf diesem Gerät gespeichert.');
       }
-      list.append(item);
-    }
-    root.querySelector('[data-live="sync-link"]').hidden=!open.length;
+    });
     const retry=root.querySelector('[data-live-action="sync-retry"]');
     retry.textContent=active.localWrite==='error'?'Erneut speichern':'Jetzt abgleichen';
     retry.hidden=active.localWrite!=='error' && (!state.user || !navigator.onLine || kind==='synced' || kind==='writing');
-    retry.disabled=kind==='sending' || !!active.retrying;
+    retry.disabled=kind==='sending' || !!active.retrying || !!view.resolving;
   }
 
   async function retrySync() {
     const view=active;
-    if (!view || view.retrying || !authorized()) return;
+    if (!view || view.retrying || view.resolving || !authorized()) return;
     if (view.localWrite==='error') { save(); return; }
     view.retrying=true;
     refreshSync();
@@ -546,8 +564,16 @@ BT.trainingLive = (() => {
 
   function handleAction(action) {
     if (!active) return;
-    if (action==='sync-info') { active.root.querySelector('.tl-sync-info').showModal();refreshSync();return; }
-    if (action==='sync-close') { active.root.querySelector('.tl-sync-info').close();return; }
+    if (action==='sync-info') {
+      if (active.saveTimer) save();
+      const dialog=active.root.querySelector('.tl-sync-info');
+      dialog.querySelector('[data-live="sync-result"]').textContent='';
+      dialog.showModal();
+      dialog.scrollTop=0;
+      refreshSync();
+      return;
+    }
+    if (action==='sync-close') { if (!active.resolving) active.root.querySelector('.tl-sync-info').close();return; }
     if (action==='sync-retry') { retrySync();return; }
     const session = active.session;
     const current = activeBlock(session);
@@ -805,6 +831,9 @@ BT.trainingLive = (() => {
 
   function bind() {
     const { root } = active;
+    root.querySelector('.tl-sync-info').addEventListener('cancel',event=>{
+      if (active?.resolving) event.preventDefault();
+    });
     for (const type of ['click','input','change']) root.addEventListener(type,event=>{
       if (authorized() || event.target.closest('[data-live-action="close"]')) return;
       event.preventDefault(); event.stopImmediatePropagation();

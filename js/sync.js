@@ -197,7 +197,7 @@ BT.sync = (function() {
     hasRemoteSnapshot=true;
     if (changed && !BT.games?.isLiveOpen?.()) window.dispatchEvent(new Event('hashchange'));
     if ((merged.trainingReviews || []).some(r=>!r.resolved && !local.trainingReviews?.some(x=>x.id===r.id))) {
-      BT.util.toast('Abweichende Trainingseinträge gesichert. Bitte unter Konto & Synchronisierung prüfen.');
+      BT.util.toast('Abweichende Trainingseinträge gesichert. Im Live-Modus oder unter Konto & Synchronisierung prüfen.');
     }
     return dirty || useLocal || timestamp(local)>timestamp(original);
   }

@@ -7,7 +7,7 @@ BT.trainingReview = (() => {
     plan:'Plan',drills:'Übungen',blocks:'Übungen',shotMap:'Wurfkarte',rating:'Bewertung',
     liveSession:'Live-Verlauf',startTime:'Beginn',date:'Datum',endedAt:'Abschluss',minutes:'Minuten',
     present:'Anwesend',absent:'Abwesend',excused:'Entschuldigt',worked:'Gelungen',repeat:'Wiederholen',
-    problem:'Problem',completed:'Abgeschlossen',active:'Läuft',true:'Ja',false:'Nein'};
+    problem:'Problem',completed:'Abgeschlossen',active:'Aktiv',pending:'Ausstehend',skipped:'Übersprungen',true:'Ja',false:'Nein'};
   const label=x=>Object.hasOwn(labels,x)?labels[x]:String(x);
   const writable=()=>['coach','assistant','admin'].includes(BT.sync.getState().user?.role);
   function node(parent,tag,text) {
@@ -37,23 +37,33 @@ BT.trainingReview = (() => {
     if (value==null || value==='') return 'Kein Eintrag';
     if (typeof value!=='object') return label(value);
     if (value.made!=null && value.attempted!=null) return value.made+' von '+value.attempted;
-    if (Array.isArray(value.blocks)) return [label(value.status),...value.blocks.map(b=>
-      b.name+' · '+Math.round(b.elapsedMs/1000)+' s · '+label(b.status)+(b.note?' · '+b.note:''))].join('\n');
+    if (Array.isArray(value.blocks)) {
+      const current=value.blocks[value.activeIndex];
+      const title=value.status==='active' && current
+        ? 'Block '+(value.activeIndex+1)+' · '+current.name+' · '+(current.runningSince?'Uhr läuft':'Uhr steht')
+        : label(value.status);
+      return [title,...value.blocks.map(b=>b.name+' · '+label(b.status)+' · '+
+        Math.round(b.elapsedMs/1000)+' s gespeichert'+(b.runningSince?' · seit '+new Date(b.runningSince).toLocaleTimeString('de-DE'):'')+
+        (b.note?' · '+b.note:''))].join('\n');
+    }
     return JSON.stringify(value,(k,v)=>/token|secret|password|apiKey|scoreRevision/i.test(k)?undefined:v,2);
   }
   const snapshots=new WeakMap();
-  function render(root) {
+  const saving=new WeakSet();
+  function render(root,options={}) {
     if (!root) return;
-    const data=writable()?BT.storage.load():null;
-    const rows=data?.trainingReviews || [];
+    const live=options.trainingId!=null;
+    const data=writable()?(live?options.data:BT.storage.load()):null;
+    const rows=(data?.trainingReviews || []).filter(r=>!live || (!r.resolved && r.trainingId===options.trainingId));
     if (!rows.length) {root.hidden=true;root.replaceChildren();snapshots.delete(root);return;}
     const snapshot=JSON.stringify(rows.map(r=>[r,merge.locate(data,r)?.value]));
     if (snapshots.get(root)===snapshot) return;
     snapshots.set(root,snapshot);
     root.replaceChildren();root.hidden=false;
     const count=rows.filter(r=>!r.resolved).length;
-    node(root,'h3',count?'Trainingseinträge prüfen ('+count+')':'Geprüfte Trainingseinträge');
-    if (count) node(root,'p','Beide Angaben bleiben gespeichert. Bis zur Entscheidung zählt der Eintrag im Training.');
+    node(root,'h3',live?(count===1?'1 offener Konflikt':count+' offene Konflikte'):
+      count?'Trainingseinträge prüfen ('+count+')':'Geprüfte Trainingseinträge');
+    if (count) node(root,'p',live?'Beide Angaben bleiben im Verlauf erhalten.':'Beide Angaben bleiben gespeichert. Bis zur Entscheidung zählt der Eintrag im Training.');
     const history=document.createElement('details');
     node(history,'summary','Bisherige Entscheidungen');
     for (const r of rows) {
@@ -61,9 +71,12 @@ BT.trainingReview = (() => {
       node(area,'strong',describe(r,data));
       const hit=merge.locate(data,r);
       const same=hit && merge.equal(hit.value,r.current);
+      const short=live && same && [r.current,r.alternate].every(v=>display(v).length<=12);
+      const values=short?node(area,'div'):area;
+      if (short) values.className='tr-pair';
       function show(title,v) {
-        node(area,'small',title);
-        node(area,'div',display(v)).className='tr-value';
+        node(values,'small',title);
+        node(values,'div',display(v)).className='tr-value';
       }
       show(r.resolved || !same?'Beim Abgleich':'Im Training',r.current);
       show('Andere Angabe',r.alternate);
@@ -73,7 +86,7 @@ BT.trainingReview = (() => {
       }
       if (!same) {
         show('Inzwischen im Training',hit?.value);
-        node(area,'p','Der Eintrag hat sich geändert. Prüfe den aktuellen Stand direkt im Training.');
+        node(area,'p','Der Eintrag hat sich inzwischen geändert. Du kannst den neuen Stand hier bestätigen.');
       }
       const buttons=node(area,'div');
       buttons.className='form-actions';
@@ -81,31 +94,47 @@ BT.trainingReview = (() => {
         const button=node(buttons,'button',text);
         button.type='button';button.className='btn small';
         button.onclick=async()=>{
-          if (!root.isConnected || !writable()) return;
-          const fresh=BT.storage.load(),record=fresh.trainingReviews?.find(x=>x.id===r.id);
-          if (!record || !merge.equal(r,record) ||
-              !merge.equal(hit?.value,merge.locate(fresh,record)?.value) || !merge.resolve(fresh,record,action)) {
-            BT.util.toast('Der Stand hat sich geändert. Bitte nochmals prüfen.');render(root);return;
-          }
+          const valid=()=>root.isConnected && writable() && (!live || options.valid());
+          if (!valid() || saving.has(root)) return;
+          const timeline=r.path.length===1 && r.path[0]==='liveSession';
+          if (timeline && action==='other' && !window.confirm('Anderen Live-Verlauf übernehmen? Dadurch können sich Übung, Uhr und Abschluss des Trainings ändern.')) return;
+          const message=live?options.message:BT.util.toast;
+          saving.add(root);
+          root.inert=true;
           try {
+            if (live) {
+              options.busy(true);
+              if (!options.ready()) await BT.storage.flush();
+              if (!valid()) return;
+              if (!options.ready()) {message('Bitte zuerst die letzte Eingabe erneut speichern.');return;}
+            }
+            const fresh=BT.storage.load(),record=fresh.trainingReviews?.find(x=>x.id===r.id);
+            if (!record || !merge.equal(r,record) ||
+                !merge.equal(hit?.value,merge.locate(fresh,record)?.value) || !merge.resolve(fresh,record,action)) {
+              message('Der Stand hat sich geändert. Bitte nochmals prüfen.');return;
+            }
             await BT.storage.save(fresh,{trainingOnly:true});
-            if (root.isConnected) render(root);
-          } catch { BT.util.toast('Speichern fehlgeschlagen. Bitte erneut versuchen.');render(root); }
+            if (live && valid()) options.saved(timeline && action==='other');
+          } catch {
+            if (valid()) message('Speichern fehlgeschlagen. Bitte erneut versuchen.');
+          } finally {
+            root.inert=false;
+            saving.delete(root);
+            if (live) options.busy(false);
+            else if (root.isConnected) render(root);
+          }
         };
       }
-      choose('keep',same?'Stand beibehalten':'Als geprüft markieren');
+      choose('keep',same?'Stand beibehalten':'Aktuellen Stand bestätigen');
       if (same && r.alternate!==undefined) choose('other','Andere Angabe übernehmen');
       const combined=same && merge.sum(r);
       if (combined) {
-        node(area,'p','Nur addieren, wenn die Geräte verschiedene Würfe gezählt haben. Beide starteten bei '+display(r.initial || {made:0,attempted:0})+'.');
+        const hint=node(area,'p','Nur addieren, wenn die Geräte verschiedene Würfe gezählt haben. Beide starteten bei '+display(r.initial || {made:0,attempted:0})+'.');
+        buttons.before(hint);
         choose('sum','Getrennte Serien addieren ('+display(combined)+')');
       }
     }
     if (rows.length>count) root.append(history);
   }
-  function describeOpen(row,data) {
-    const hit=merge.locate(data,row);
-    return {title:describe(row,data),current:display(hit?.value),alternate:display(row.alternate)};
-  }
-  return {notice,render,describeOpen};
+  return {notice,render};
 })();
