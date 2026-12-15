@@ -1,6 +1,6 @@
 // Bump this whenever any app file or the offline asset manifest changes.
 // Cached files stay fixed for a release; the new worker installs the next release.
-const CACHE = 'courthub-v298';
+const CACHE = 'courthub-v299';
 const ASSETS = [
   './court.css',
   './js/court.js',
@@ -85,6 +85,7 @@ const ASSETS = [
   './js/live-game/report.mjs',
   './js/live-game/export.mjs',
   './js/training-timer.js',
+  './js/drill-sketches.js',
   './js/training-live.js',
   './js/training-instructions.js',
   './js/station-training.js',

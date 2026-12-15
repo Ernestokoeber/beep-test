@@ -109,3 +109,21 @@ body:has(.training-page) { background: #f3f6f5; }
 [data-theme="dark"] :is(.tp-training-row:hover,.tp-link:hover,.tp-drill-link:hover) { background: #203d30; }
 [data-theme="dark"] .training-live.training-live-page { background: var(--tl-paper); border-color: var(--tl-line); }
 [data-theme="dark"] .training-live-page .training-live-footer-secondary .finish { background: var(--tl-card); color: #ffb4a1; }
+
+
+/* Drill sketches in the plan editor and live coaching view. */
+.ds-panel {display:grid; gap:.65rem; min-width:0; margin:.6rem 0; padding:.9rem; border:1px solid var(--border,#b5c8c0); border-radius:14px;}
+.ds-panel input[hidden],.ds-panel .ds-grid:empty,.ds-panel small:empty {display:none!important}
+.ds-panel small {line-height:1.45; overflow-wrap:anywhere}
+.ds-grid {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr)); gap:12px}
+.ds-grid>div {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;font-size:.88rem;min-width:0;gap:4px;}
+.ds-grid button.ds-preview {display:grid;place-items:center;flex:0 0 100%;width:100%;height:auto;min-height:88px;padding:2px;overflow:hidden;border:1px solid #b5c8c0;border-radius:10px;background:white;color:#174e3b;cursor:zoom-in}
+.ds-grid .ds-preview img {display:block;width:100%;max-height:300px;object-fit:contain}
+.ds-grid button.ds-remove {border:none;background:none;color:inherit;text-decoration:underline;font:inherit;min-height:44px;padding:4px 0}
+dialog.ds-dialog {width:fit-content;max-width:98vw;max-height:96dvh;padding:8px;border:none;border-radius:14px;background:white;color:#173d35}
+dialog.ds-dialog::backdrop {background:rgba(3,19,25,.86)}
+.ds-dialog button {display:block;margin:0 0 6px auto;min-height:44px;background:#06634f;color:white}
+.ds-dialog img {display:block;max-width:93vw;max-height:calc(94dvh - 74px);object-fit:contain}
+
+.training-page .training-live :is(.training-live-card h3, .training-live-current > h2, .ds-panel) {color:var(--tl-ink)}
+.ds-panel .ds-preview:focus-visible {outline:3px solid #e87717; outline-offset:2px}

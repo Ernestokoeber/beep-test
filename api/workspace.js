@@ -1,3 +1,4 @@
+import { drillSketch } from './_lib/drill-sketches.js';
 import { query } from './_lib/db.js';
 import { canWrite, requireMembership } from './_lib/auth.js';
 import { method, noStore, safeError } from './_lib/http.js';
@@ -12,6 +13,8 @@ export default async function handler(req, res) {
     const auth = await requireMembership(req, res);
     if (!auth) return;
     if (auth.role === 'player') return res.status(403).json({ error: 'Spielerkonten haben keinen Zugriff auf den Team-Workspace.' });
+
+    if (req.query?.sketch !== undefined) return await drillSketch(req, res, auth);
 
     if (req.method === 'GET') {
       const { knownVersion, knownRole } = req.query || {};

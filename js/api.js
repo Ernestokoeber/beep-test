@@ -95,6 +95,8 @@ BT.api = (function() {
     getWorkspace: (knownVersion, knownRole) => request('/workspace' +
       (Number.isSafeInteger(knownVersion) && knownVersion >= 0 && knownRole
         ? '?knownVersion=' + knownVersion + '&knownRole=' + encodeURIComponent(knownRole) : '')),
+    getDrillSketch: id => request('/workspace?sketch=' + encodeURIComponent(id), {timeoutMs: 20000}),
+    putDrillSketch: image => request('/workspace?sketch=upload', {method:'PUT',body:{image},timeoutMs:45000}),
     getMembers: () => request('/members'),
     updateMemberRole: (userId, role) => request('/members', {
       method: 'PATCH', body: { userId, role }

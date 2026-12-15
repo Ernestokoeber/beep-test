@@ -6,7 +6,7 @@ BT.trainingPages = (() => {
   const identity = () => {const s=BT.sync?.getState?.();return JSON.stringify([s?.user?.id,s?.user?.organization?.id,s?.user?.role,s?.sessionEpoch]);};
   function protect(root) {
     const scope=identity();
-    const readingControl=el=>!el?.closest('.shot-tab-del') && el?.closest('.shot-tab:not(.add), [data-role="map-player"], a[href], [data-filter], [data-cancel], input[type="search"], .subnav-btn, [data-action^="export"], [data-action^="share"], [data-open-player-stats]');
+    const readingControl=el=>!el?.closest('.shot-tab-del') && el?.closest('.shot-tab:not(.add), [data-role="map-player"], a[href], [data-filter], [data-cancel], [data-sketch-view], input[type="search"], .subnav-btn, [data-action^="export"], [data-action^="share"], [data-open-player-stats]');
     for(const type of ['input','change','submit','click'])root.addEventListener(type,event=>{
       if(scope===identity() && (writable() || readingControl(event.target)))return;
       event.preventDefault();event.stopImmediatePropagation();
@@ -101,8 +101,10 @@ BT.trainingPages = (() => {
     });
     protect(root);
   }
-  function bindDraft(form) {
-    form.addEventListener('input',()=>remember({draft:Object.fromEntries(new FormData(form))}));
+  function bindDraft(form, extra = () => ({})) {
+    const saveDraft = () => remember({draft:{...Object.fromEntries(new FormData(form)),...extra()}});
+    form.addEventListener('input',saveDraft);
+    return saveDraft;
   }
   function renderNew(target, date) {
     const draft = state().draft || {};
@@ -141,7 +143,7 @@ BT.trainingPages = (() => {
     let elapsed=0;
     root.querySelector('ol').innerHTML=drills.length ? drills.map((d,i)=>{
       const start=elapsed;elapsed+=minutes(d);
-      return `<li><a href="${url(t.id,'drill/'+encodeURIComponent(d.id))}" class="tp-drill-link"><span class="tp-sequence">${i+1}</span><span><small>${start}–${elapsed} Min.</small><strong>${esc(d.name || 'Übung')}</strong><small>${minutes(d)} Min. · ${esc({low:'Locker',medium:'Mittel',high:'Intensiv'}[d.intensity] || 'Mittel')}</small></span><span aria-hidden="true">›</span></a><div class="tp-reorder"><button type="button" data-move="up" data-drill="${esc(d.id)}" aria-label="${esc(d.name)} nach oben" ${i===0?'disabled':''}>↑</button><button type="button" data-move="down" data-drill="${esc(d.id)}" aria-label="${esc(d.name)} nach unten" ${i===drills.length-1?'disabled':''}>↓</button></div></li>`;
+      return `<li><a href="${url(t.id,'drill/'+encodeURIComponent(d.id))}" class="tp-drill-link"><span class="tp-sequence">${i+1}</span><span><small>${start}–${elapsed} Min.</small><strong>${esc(d.name || 'Übung')}</strong><small>${minutes(d)} Min. · ${esc({low:'Locker',medium:'Mittel',high:'Intensiv'}[d.intensity] || 'Mittel')}${BT.drillSketches?.label(d.sketchIds) || ''}</small></span><span aria-hidden="true">›</span></a><div class="tp-reorder"><button type="button" data-move="up" data-drill="${esc(d.id)}" aria-label="${esc(d.name)} nach oben" ${i===0?'disabled':''}>↑</button><button type="button" data-move="down" data-drill="${esc(d.id)}" aria-label="${esc(d.name)} nach unten" ${i===drills.length-1?'disabled':''}>↓</button></div></li>`;
     }).join('') : '<li class="tp-empty"><h3>Wie startet dein Team?</h3><p>Füge die erste Übung hinzu. Anschließend kannst du den Ablauf sortieren.</p></li>';
     root.querySelectorAll('[data-move]').forEach(b=>b.onclick=()=>{
       const saved=update(t.id,x=>{const i=x.plan.drills.findIndex(d=>d.id===b.dataset.drill),j=i+(b.dataset.move==='up'?-1:1);if(i<0 || j<0 || j>=x.plan.drills.length)return false;[x.plan.drills[i],x.plan.drills[j]]=[x.plan.drills[j],x.plan.drills[i]];});
@@ -182,9 +184,20 @@ BT.trainingPages = (() => {
     const draft=state().draft; const d=draft?.drillKey===key ? {...original,...draft} : original;
     const root=shell(target,'drill',isNew?'Eigene Übung':original.name,'Eine Übung. Ein klarer Coaching-Auftrag.');
     root.insertAdjacentHTML('beforeend',`<form class="tp-form"><input type="hidden" name="drillKey" value="${esc(key)}"><label>Name<input required name="name" maxlength="200" value="${esc(d.name)}"></label><div class="tp-form-pair"><label>Dauer (Min.)<input required name="minutes" type="number" inputmode="numeric" min="1" max="240" value="${esc(d.minutes)}"></label><label>Intensität<select name="intensity"><option value="low">Locker</option><option value="medium">Mittel</option><option value="high">Intensiv</option></select></label></div><label>Ablauf & Coaching-Punkte<textarea name="description" rows="8" maxlength="6000" placeholder="Aufbau, Ablauf und worauf du achten möchtest …">${esc(d.description || '')}</textarea></label><p class="muted">Dein Entwurf bleibt beim Zurückgehen erhalten. Mit Speichern übernimmst du ihn in den Plan.</p><div class="tp-form-actions"><button class="btn primary" type="submit">Übung speichern</button><button class="btn" type="button" data-cancel>Zurück</button></div>${!isNew ? '<button class="btn danger" type="button" data-remove>Aus dem Plan entfernen</button>' : ''}</form>`);
-    const form=root.querySelector('form');form.elements.intensity.value=d.intensity || 'medium';bindDraft(form);
+    const form=root.querySelector('form');form.elements.intensity.value=d.intensity || 'medium';
+    let sketchIds = d.sketchIds, uploading = false;
+    const attachments = () => sketchIds === undefined ? {} : {sketchIds};
+    const saveDraft = bindDraft(form,attachments);
+    const gallery = document.createElement('div');
+    form.querySelector('p.muted').before(gallery);
+    BT.drillSketches?.mount(gallery, sketchIds, writable() ? ids => {
+      sketchIds = ids; saveDraft();
+    } : null, busy => {
+      uploading = busy;
+      form.querySelector('[type=submit]').disabled = busy;
+    });
     form.querySelector('[data-cancel]').onclick=()=>goBack(url(t.id,'plan'));
-    form.onsubmit=e=>{e.preventDefault();if(!form.reportValidity())return;const data=Object.fromEntries(new FormData(form));const fields={name:data.name.trim(),minutes:Number(data.minutes),intensity:data.intensity,description:data.description};if(!fields.name)return;
+    form.onsubmit=e=>{e.preventDefault();if(uploading||!form.reportValidity())return;const data=Object.fromEntries(new FormData(form));const fields={...attachments(),name:data.name.trim(),minutes:Number(data.minutes),intensity:data.intensity,description:data.description};if(!fields.name)return;
       const saved=update(t.id,x=>{if(isNew)x.plan.drills.push({...fields,id:uid()});else {const index=x.plan.drills.findIndex(d=>d.id===key);if(index<0){BT.util.toast('Diese Übung wurde inzwischen entfernt.');return false;}x.plan.drills[index]={...x.plan.drills[index],...fields};}});
       if(saved){remember({draft:null});goBack(url(t.id,'plan'));}
     };

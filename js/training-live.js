@@ -337,6 +337,7 @@ BT.trainingLive = (() => {
             <section class="training-live-card">
               <div class="training-live-card-head"><h3>Coaching-Points</h3><button type="button" class="training-live-tactic" data-live-action="tactic" hidden>Taktik anzeigen</button></div>
               <ul data-live="coaching"></ul>
+              <div data-live="sketches" hidden></div>
               <details class="training-guide" data-live="instructions-card"><summary>Vollständige Übungsanleitung</summary><div data-live="instructions"></div></details>
               <div data-live="station-instructions"></div>
               <p class="muted" data-live="shot-targets" hidden></p>
@@ -627,6 +628,10 @@ BT.trainingLive = (() => {
     });
     const guide = BT.trainingInstructions;
     const description = guide?.descriptionFor(training, block) || block.description;
+    const planned = training.plan?.drills?.find(d => d.id === block.id);
+    const source = training.plan?.drills?.[block.sourceIndex];
+    const drill = planned || (!source?.id && source?.name === block.name ? source : null);
+    BT.drillSketches?.mount(root.querySelector('[data-live="sketches"]'), drill?.sketchIds);
     const instructions = root.querySelector('[data-live="instructions"]');
     if (guide) instructions.innerHTML = guide.markup(description);
     else instructions.textContent = description || 'Noch keine Übungsbeschreibung hinterlegt.';

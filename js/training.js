@@ -1911,10 +1911,24 @@ BT.training = (function() {
         });
       }
 
+      const sketchHost = document.createElement('div');
+      editForm.before(sketchHost);
+      const renderSketches = editing => {
+        const editable = editing && !['viewer','player'].includes(BT.sync?.getState?.().user?.role);
+        BT.drillSketches?.mount(sketchHost, d.sketchIds, editable ? ids => {
+          d.sketchIds = ids;
+          markPlanEdited(); save();
+        } : null, busy => {
+          byAction('edit-close').disabled = busy;
+          byAction('edit').disabled = busy;
+        });
+      };
+      renderSketches(false);
       const editBtn = byAction('edit');
       if (editBtn && editForm) {
         editBtn.addEventListener('click', () => {
           editForm.classList.toggle('hidden');
+          renderSketches(!editForm.classList.contains('hidden'));
           editBtn.classList.toggle('active');
         });
       }
@@ -3309,7 +3323,7 @@ BT.training = (function() {
     if (!trimmed) return;
     const planDrills = ((currentTraining.plan && currentTraining.plan.drills) || [])
       .filter(d => d && (d.name || '').trim())
-      .map(d => ({ name: d.name, minutes: d.minutes || 0, description: d.description || '', intensity: d.intensity || 'medium' }));
+      .map(d => ({ name: d.name, minutes: d.minutes || 0, description: d.description || '', intensity: d.intensity || 'medium', ...(d.sketchIds ? {sketchIds:d.sketchIds} : {}) }));
     const ftAttempted = (currentTraining.freethrows || [])
       .reduce((max, e) => Math.max(max, e.attempted || 0), 0);
     const shotCategories = (currentTraining.shots || [])

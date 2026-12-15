@@ -16,7 +16,7 @@ const scripts = [
   'js/development-core.js',
   'js/development-import.js',
   'js/training-live.js',
-  'js/training-pages.js',
+  'js/training-pages.js', 'js/drill-sketches.js', 'api/_lib/drill-sketches.js',
   'js/coach-briefing.js',
   'js/insight-model.js', 'js/insights.js',
   'js/calendar.js',
